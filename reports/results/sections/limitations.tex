@@ -1,0 +1,75 @@
+\section{Limitations and Next Steps}
+\label{sec:limitations}
+
+\subsection{Limitations of the Current Evidence}
+
+The report analyzes one recorded seed per track for English; no
+multi-seed variability, confidence intervals, or significance tests are
+available. A/B checkpoint selection uses only 115 development examples,
+so small score changes may reflect the sample as well as training
+progress. The descriptive comparisons with published scores cannot
+separate effects of the epoch budget, checkpoint selection, data
+exclusions, or source protocol. No alternative architecture, ensemble,
+GoEmotions-enriched model, or joint A+B classifier has been evaluated
+in the reported suite.
+
+Track~C's source and target distributions differ, as do its six-label
+selection and five-label English evaluation schemas. Consequently, a
+high source-development score does not establish strong target-language
+generalization. Literal overlap checks also do not detect all
+paraphrases, translations, or shared provenance. Within-split repeated
+texts remain in the reference datasets and can affect the effective
+weight of observations.
+
+Test results have already been inspected during reporting. Although the
+training procedure does not use them for selection, repeated human
+inspection limits their future role as an untouched holdout. Further
+design choices must use development data; later confirmatory claims
+would require an additional untouched evaluation set or an explicitly
+declared protocol acknowledging this limitation. These benchmark scores
+do not establish performance on customer-feedback streams, operational
+robustness, or suitability for decisions about individuals. Source terms,
+text privacy, annotation subjectivity, and domain bias also require
+attention before any application beyond the academic experiments.
+
+\subsection{Rationale and Plan for Stage 2}
+
+The next stage will test the goals in Section~\ref{sec:project-goals}
+as separate changes under consistent partitions, labels, and
+development-based selection, with repeated seeds where feasible.
+
+\textbf{ModernBERT: a newer encoder comparison.}
+The classification and efficiency results reported by Warner
+et al.~\cite{warner-etal-2025-smarter} make ModernBERT a relevant
+candidate for improving emotion-classification accuracy and efficiency.
+We will compare it with the baseline using macro-F1 alongside
+runtime and memory use under documented hardware, precision, and input
+length settings.
+
+\textbf{BiLSTM: an architecturally distinct comparison.}
+DeepMoji~\cite{felbo-etal-2017-using} demonstrates that recurrent
+representations can transfer useful emotion-related information, while
+GoEmotions~\cite{demszky-etal-2020-goemotions} provides a direct
+multilabel comparison between BiLSTM and a pretrained Transformer.
+BiLSTM provides a recurrent, non-Transformer comparison to both encoders.
+We will compare aggregate performance and per-emotion errors across
+the architectures, then assess the recurrent model's contribution to
+the ensemble.
+
+\textbf{Probability averaging: testing complementary errors.}
+The ensemble experiment will test whether complementary predictions
+improve on the best individual model. Motivated by Kuncheva and
+Whitaker's analysis of classifier diversity
+\cite{kuncheva-whitaker-2003-diversity}, we will examine error overlap
+alongside macro-F1. The initial combination will average aligned
+per-emotion sigmoid probabilities from RoBERTa and ModernBERT with equal
+weights, followed by testing the addition of BiLSTM. Ensemble membership,
+weights, and decision thresholds will be selected using development data.
+
+The data-enrichment experiment will compare selected models with and
+without reannotated GoEmotions data, documenting selection, annotation
+quality, duplicates, and evaluation separation. The joint A+B experiment
+will compare a shared classifier with separate task models on the same
+eligible examples, reporting macro-F1 and mean Pearson/MAE separately.
+These comparisons will determine which models, data sources, and
+combinations to retain in the final system.

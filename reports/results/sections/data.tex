@@ -1,0 +1,158 @@
+\section{Data and Preparation}
+\label{sec:data}
+
+\subsection{Data Sources and Emotion Labels}
+
+The project uses the human-annotated emotion resources associated with
+BRIGHTER~\cite{muhammad-etal-2025-brighter} and SemEval-2025
+Task~11~\cite{muhammad-etal-2025-semeval}.
+Reference inputs come from the official task repository pinned to commit
+\texttt{44ddc04d}~\cite{semeval-official-data}. The local release identifier
+is \path{semeval2025-posteval-44ddc04d}.
+This post-evaluation snapshot contains labeled English test data. Later
+versions changed English split membership and included an unlabeled
+Track~A test file, so a moving repository branch would not define the
+same evaluation population.
+
+English uses five emotions in the order anger, fear, joy, sadness, and
+surprise; disgust is not part of its native schema. Track~A provides
+independent binary presence labels, while Track~B provides integer
+intensities: 0 (absence), 1 (low), 2 (moderate), and 3 (high).
+Schemas are language-specific: Afrikaans lacks surprise rather than
+disgust, and the other registered A languages use all six emotions.
+Equal output dimensions therefore do not imply identical label sets.
+
+The preparation registry covers 28 A languages, ten complete B
+configurations, and 32 C targets, of which 31 have a usable default
+source-selection protocol. Romanian B is blocked by missing training
+data in the pinned release; Sundanese C has target files but no permitted
+other-language training source under the selected protocol. Neither case
+is silently replaced with another track or release.
+
+\subsection{Independent Reference A/B Preparation}
+
+Each source file has a manifest specifying its revision, SHA-256,
+language, split, and ordered emotion schema. Acquisition verifies file
+bytes and required columns before accepting a download, reuses valid
+local files, and does not overwrite invalid existing raw inputs.
+Raw data remain unchanged. IDs are read as strings, preserving leading
+zeros, and literal text such as \texttt{NA} is not treated as missing data.
+
+The A and B pipelines validate their own annotations independently.
+They require nonempty IDs and texts, unique IDs within a split, and
+values in the appropriate target domain. Invalid training rows are
+excluded with diagnostics; invalid development or test rows cause an
+explicit failure rather than silently changing the evaluation set.
+Missing annotations are never converted to negative labels. B is not
+binarized, inferred from A, or restricted to examples with an A counterpart.
+
+For duplicate diagnostics and partition overlap control, text identity
+is defined by Python's \path{str.lower()}. Model input retains its
+original case and content: no whitespace normalization, URL removal,
+punctuation cleanup, or Unicode normalization is applied. Valid repeated
+texts within a split are retained, including differing annotation
+vectors; these differences are not resolved by majority voting and do
+not constitute a measured inter-annotator agreement statistic.
+
+Across splits, the priority is test over development over training.
+An ID or lowercased text appearing in a higher-priority validated split
+is excluded from lower-priority splits, preserving the surviving row
+order. For each English reference track, this removes six training rows
+and one development row from the original 2,768/116/2,767 split sizes.
+No invalid English rows were recorded. Test data are retained in full,
+but the training and development populations differ from unmodified
+official splits. These checks prevent the specified literal overlaps,
+not semantic duplicates, translations, or all near-duplicates.
+
+\subsection{Cross-Lingual Track C}
+
+Track~C uses other-language A training data and A development data as
+\emph{source train} and \emph{source development}, respectively. English
+target development and test inputs come specifically from Track~C.
+Target training and source test files are not acquired or used.
+The fixed \path{task-paper-family-v1} protocol follows the task paper's
+broad language-family grouping and explicit exceptions. For English,
+the eleven sources are Afrikaans, German, Spanish, Hindi, Marathi,
+Brazilian Portuguese, Mozambican Portuguese, Romanian, Russian, Swedish,
+and Ukrainian. This protocol is not interchangeable with narrower
+language-subgroup recipes.
+
+Pooled data use six model emotions, with nullable annotations and an
+explicit known-label mask for each cell. A structurally absent label,
+such as surprise in Afrikaans, is unknown rather than negative and
+contributes nothing to the masked training objective or validation
+metrics. Final English evaluation uses only its five native emotions.
+Aggregated identities are pairs of source language and original ID,
+so equal local IDs in different languages are not merged automatically.
+
+Both target evaluation splits are preserved. Overlaps with either target
+split are removed from source development and training; training is
+also separated from source development. Target development and test
+retain one shared lowercased English text key, so complete separation
+between every pair of C roles is not claimed. Checkpoint selection,
+early stopping, and threshold selection use source development only,
+never target development or test labels.
+
+\subsection{Joint English A+B Data}
+
+The joint dataset supports the proposed single-model experiment for
+emotion presence and intensity; it is not used to replace independent
+reference A/B inputs. It uses separate pinned Hugging Face snapshots,
+\path{brighter-dataset/BRIGHTER-emotion-categories} (revision
+\texttt{419566ac}) and
+\path{brighter-dataset/BRIGHTER-emotion-intensities} (revision
+\texttt{08a5d61d}), with full revisions and file hashes recorded in the
+source configuration.
+
+Within each track and split, this pipeline collapses repeated texts
+with identical annotations and excludes conflicting annotation groups.
+It then performs an inner join on lowercased text, not IDs or matching
+label values. Original IDs and source-ID lists from both tracks are
+retained. Disagreement between A presence and whether B intensity is
+greater than zero is recorded in
+\path{presence_intensity_consistent}, not automatically corrected.
+Test-over-development-over-training exclusion also considers original
+higher-priority texts that did not yield successful pairs.
+
+The resulting intersection has different populations and duplicate
+handling from the reference datasets (Table~\ref{tab:prepared-data}).
+Consequently, joint and separate models must be compared on the same
+eligible examples, not by treating their full-set scores as directly
+equivalent. Prepared joint data establish input readiness, not that
+joint-model training has been completed.
+
+\begin{table}[htbp]
+  \caption{Recorded English Preparation Counts}
+  \label{tab:prepared-data}
+  \centering
+  \normalsize
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+    \hline
+    Dataset & Train & Selection dev & Target dev & Test \\
+    \hline
+    Reference A & 2,762 & 115 & --- & 2,767 \\
+    Reference B & 2,762 & 115 & --- & 2,767 \\
+    C (English target) & 22,134 & 1,910 & 116 & 2,767 \\
+    Joint A+B & 2,754 & 115 & --- & 2,755 \\
+    \hline
+  \end{tabular*}
+  \par\smallskip
+  \parbox{\linewidth}{\small Counts are taken from the supplied
+  preparation notes and their recorded checks dated 24 October 2026,
+  not from publication tables. C train and selection dev pool source
+  languages, not English. Equal A/B counts do not imply aligned annotations.}
+\end{table}
+
+\subsection{Provenance and Auditability}
+
+Prepared data are stored as Parquet files with original IDs, source
+positions, language/split provenance, and, for C, known-label masks.
+CSV audits record source manifests, annotation issues, exclusions,
+duplicates, overlaps, and metadata. Raw-file SHA-256 values fix the
+downloaded bytes; separate canonical-data fingerprints include values,
+column order, and row order. The read-only loader checks saved provenance,
+schemas, fingerprints, and required separation without downloading or
+repairing data. These records make exclusions inspectable while
+preserving the distinction between data-preparation checks and evidence
+of model quality.

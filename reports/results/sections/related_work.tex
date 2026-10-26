@@ -1,0 +1,160 @@
+\section{Related Work}
+\label{sec:related-work}
+
+Research on text-based emotion recognition informs our baseline selection,
+architecture comparisons, data enrichment, and ensemble experiments.
+
+\subsection{Pretrained Transformers and Evidence for RoBERTa}
+
+Devlin et al.~\cite{devlin-etal-2019-bert} introduced BERT, showing that
+a pretrained bidirectional Transformer encoder could be adapted to many
+NLP tasks using a simple output layer and fine-tuning. This supports
+reusing contextual representations when labeled examples are limited.
+Liu et al.~\cite{liu-etal-2019-roberta} subsequently introduced RoBERTa
+by optimizing BERT's pretraining recipe, including longer training on
+more data, larger batches, dynamic masking, and removal of next-sentence
+prediction. Its strong language-understanding results established
+RoBERTa as a practical encoder for downstream fine-tuning.
+
+Emotion-specific evidence comes from TweetEval by Barbieri
+et al.~\cite{barbieri-etal-2020-tweeteval}, which compared feature-based
+and recurrent baselines with RoBERTa models on seven Twitter tasks.
+Its emotion benchmark uses single-label classification over anger,
+joy, sadness, and optimism. Mean test macro-F1 was 66.0\% for BiLSTM,
+76.1\% for generally pretrained RoBERTa-base, and 78.5\% for RoBERTa
+with additional Twitter pretraining. These results support a pretrained
+RoBERTa-family model as a credible baseline for short, user-generated
+text and motivate investigating domain adaptation.
+
+\subsection{Modern Encoders and Model Combination}
+
+Warner et al.~\cite{warner-etal-2025-smarter} introduced ModernBERT,
+a bidirectional Transformer encoder combining rotary positional
+embeddings, alternating local/global attention, and computational
+optimizations. Classification and retrieval experiments reported a
+favorable performance, speed, and memory trade-off relative to earlier
+encoders. These results motivate comparing ModernBERT with our
+RoBERTa-family baseline on emotion-classification accuracy and
+computational efficiency.
+
+Kuncheva and Whitaker~\cite{kuncheva-whitaker-2003-diversity} examined
+classifier diversity and its relationship with ensemble accuracy.
+Their experiments highlighted the limits of diversity measures as
+guides to ensemble construction. We therefore evaluate combinations by their
+classification performance and examine which individual errors they correct.
+
+\subsection{BRIGHTER and the SemEval Benchmark}
+
+Muhammad et al.~\cite{muhammad-etal-2025-brighter} introduced BRIGHTER,
+a collection of nearly 100,000 annotated texts covering 28 languages
+from seven language families, with particular attention to underrepresented
+languages. Sources include social media, news, speeches, literature, and
+reviews. The collection supports co-occurring perceived emotions rather
+than a single sentiment label: anger, disgust, fear, joy, sadness, and
+surprise, with neutral indicating that none applies. Native schemas
+can omit poorly represented categories; English excludes disgust.
+Ten language datasets additionally provide four-level intensity
+annotations, making the resource directly relevant to our proposed
+joint emotion-presence and intensity experiment.
+
+Fluent speakers annotated the texts, with multiple judgments per instance.
+The authors aggregated emotion labels using annotator selections and
+intensity thresholds, and assessed annotation reliability using
+Split-Half Class Match Percentage (SHCMP). This measures consistency of
+aggregated labels under repeated splits of annotations, not simply
+pairwise annotator agreement. The work also documents substantial
+variation in emotion distributions across languages and source domains,
+motivating label-aware and per-emotion evaluation.
+
+Experiments evaluated multilingual encoders, including mBERT,
+XLM-RoBERTa, RemBERT, and mDeBERTa, alongside generative models such as
+Qwen, Llama, and DeepSeek, across emotion classification, cross-lingual
+transfer, and intensity prediction. Performance varied considerably by
+language and model, with persistent difficulties for several low-resource
+languages. Transfer depended on the source languages and pretrained
+language coverage; generative-model results were sensitive to prompt
+wording, prompting language, and the number of examples. BRIGHTER
+therefore contributes both a multilingual resource and evidence that
+emotion recognition remains sensitive to domain and language coverage.
+
+BRIGHTER supplied data used in SemEval-2025 Task~11, whose task overview
+and reference recipe are described separately by Muhammad
+et al.~\cite{muhammad-etal-2025-semeval}. The task overview defines the
+reference for our implementation; Section~\ref{sec:data} documents
+the inputs and preparation policies used in this project.
+
+\subsection{Emotion Datasets and Cross-Domain Transfer}
+
+Demszky et al.~\cite{demszky-etal-2020-goemotions} introduced GoEmotions,
+approximately 58,000 English Reddit comments annotated with 27 emotion
+categories plus neutral. The dataset supports multilabel recognition and
+fine-grained distinctions beyond broad categories such as anger or joy.
+Their fine-tuned BERT-base baseline achieved an average F1 of 0.46 on the
+full taxonomy, compared with 0.41 for a bidirectional LSTM (BiLSTM). Under
+their coarser Ekman-style grouping, the respective scores were 0.64 and 0.53.
+Sequentially fine-tuning
+on GoEmotions and then on another emotion dataset generally helped when
+target-domain training data were scarce. These findings motivate both
+our architecture comparison and the use of supplementary emotion data.
+
+Bostan and Klinger~\cite{bostan-klinger-2018-analysis} examined emotion corpora
+from sources including tweets, blogs, news headlines, and conversations.
+They standardized the resources and evaluated within-corpus and cross-corpus
+classification using bag-of-words maximum-entropy models. Performance
+depended strongly on the source and annotation conventions: training on a
+different corpus could sometimes outperform training on the target corpus,
+but pooling every available corpus was not optimal for any evaluated target.
+Their findings motivate both a transparent traditional baseline and explicit
+checks of domain and label compatibility before adding external data.
+
+\subsection{Neural Representations and Distant Supervision}
+
+Felbo et al.~\cite{felbo-etal-2017-using} proposed DeepMoji, pretrained on
+approximately 1.246 billion tweets to predict 64 common emojis. Its
+architecture combines embeddings, two BiLSTM layers, and attention. Emoji
+prediction supplies noisy distant supervision. Transfer experiments
+on eight emotion, sentiment, and sarcasm datasets improved on the comparison
+systems available at the time. Ablations also showed an advantage from
+diverse emoji targets over a reduced positive/negative set. The study
+demonstrates the value of affect-related pretraining and recurrent models
+for emotion recognition.
+
+\subsection{Multilingual and Low-Resource Emotion Recognition}
+
+Bianchi et al.~\cite{bianchi-etal-2022-xlm} developed XLM-EMO using emotion
+datasets covering 19 languages, harmonized to anger, joy, fear, and sadness.
+Fine-tuning multilingual Transformer encoders, including XLM-RoBERTa,
+produced competitive multilingual and zero-shot results. Performance still
+varied across languages, showing that shared representations do not remove
+language-specific difficulties. This work supports the use of multilingual
+encoders for cross-lingual recognition and explicit taxonomy mapping
+when combining emotion datasets.
+
+Belay et al.~\cite{belay-etal-2025-evaluating} introduced EthioEmo, a
+multilabel emotion dataset for Amharic, Afan Oromo, Somali, and Tigrinya,
+and evaluated models on an existing English dataset as well. Their
+experiments compared fine-tuned encoders with zero-shot and few-shot
+encoder--decoder and decoder-only language models. African-language-focused
+encoders, particularly AfroXLMR variants, were strong performers on the
+evaluated Ethiopian languages, whereas prompting results varied by language
+and configuration. The results highlight the importance of pretrained
+language coverage and task-specific adaptation.
+
+\subsection{Conversational Context and Implications for This Project}
+
+Pereira et al.~\cite{pereira-etal-2024-survey} surveyed deep emotion
+recognition in textual conversations. They identify speaker identity,
+conversational context, emotion dynamics, informal language, and sarcasm
+as important challenges, alongside class imbalance and annotation
+subjectivity. The review covers recurrent networks, pretrained Transformers,
+and methods for modeling interactions between utterances. It provides
+useful background for error interpretation, but conversational recognition
+requires context that is not necessarily available when classifying isolated
+text snippets.
+
+Together, these studies support the project's experimental directions:
+compare pretrained encoders with recurrent models, enrich training with
+compatible emotion data, combine complementary predictions, and use
+BRIGHTER's annotations to investigate joint presence and intensity
+prediction. Stage~2 will assess these approaches against the baseline
+using consistent partitions and metrics.

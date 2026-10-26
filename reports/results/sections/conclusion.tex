@@ -1,0 +1,21 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+Stage~1 established the project goals, literature context, auditable
+data preparation, and independently initialized reference models for
+emotion presence, intensity, and cross-lingual transfer. The recorded
+English suite achieved test macro-F1 0.6978 for A, mean Pearson 0.6982
+for B, and macro-F1 0.4191 for C. Per-emotion results reveal differences
+hidden by aggregate metrics, including A's lower anger precision and
+C's low recall for several emotions.
+
+We will carry the RoBERTa-family
+implementation forward as the Stage~2 baseline: its selection is supported
+by prior research and task-specific use, and the completed experiment
+demonstrates that it is a functional proof of concept. Stronger competition submissions and
+the observed per-emotion weaknesses justify investigating alternatives.
+Architecture comparisons, reannotated GoEmotions enrichment,
+probability-based ensembles, and joint emotion/intensity prediction
+remain the next steps. Their value must be established through consistent
+development-based selection and transparent evaluation that accounts
+for the already-inspected test set.

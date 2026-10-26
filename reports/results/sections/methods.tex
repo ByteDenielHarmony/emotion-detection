@@ -1,0 +1,196 @@
+\section{Methods and Experimental Protocol}
+\label{sec:methods}
+
+\subsection{Why RoBERTa Is Our Baseline}
+\label{sec:baseline-choice}
+
+Our baseline provides an implemented proof of concept and a fixed
+comparison point for the project. BERT's transfer-learning
+results~\cite{devlin-etal-2019-bert} and
+RoBERTa's optimized pretraining~\cite{liu-etal-2019-roberta} motivate a
+pretrained contextual encoder. TweetEval supplies direct emotion-task
+evidence: its RoBERTa models outperformed the evaluated BiLSTM and
+feature-based approaches~\cite{barbieri-etal-2020-tweeteval}. These
+findings support selecting a pretrained encoder for our small labeled
+dataset.
+
+The organizers' use of RoBERTa in SemEval-2025
+Task~11~\cite{muhammad-etal-2025-semeval} adds task-specific relevance:
+the reference objectives, code, and published results provide a
+documented starting point against which our implementation can be
+checked. Pinning data and checkpoint revisions makes our configuration
+repeatable, while documented implementation differences make the
+comparison transparent.
+
+We use multilingual \emph{XLM-RoBERTa-large}.
+XLM-RoBERTa's cross-lingual pretraining~\cite{conneau-etal-2020-unsupervised}
+makes this checkpoint suitable for a shared model family across English
+A/B and the multilingual sources required by C. RoBERTa's established
+research record and reproducible task implementation make it our
+reference for evaluating ModernBERT, BiLSTM, and ensembles in Stage~2.
+
+\subsection{Implemented Reference Baselines}
+
+The implementation follows the RoBERTa-family reference described in
+Section~4.3 of the task overview~\cite{muhammad-etal-2025-semeval}, with
+objectives informed by the official BRIGHTER
+code~\cite{brighter-reference-code}. The shared checkpoint, model
+dimensions, parameter counts, and training settings are collected in
+Table~\ref{tab:training-settings}. Each track initializes independently
+from the pretrained source. The encoder and sequence-classification
+head are fine-tuned together, with truncation and dynamic batch padding.
+No A- or B-fine-tuned weights initialize C.
+
+\textbf{Track A: independent binary predictions.}
+The head produces one logit per English emotion. Sigmoid probabilities
+are thresholded independently using the setting in
+Table~\ref{tab:training-settings}, so several emotions or none may be
+predicted for a text. Weighted binary cross-entropy
+addresses label imbalance: the positive-term weight for emotion $e$ is
+$w_e=N_e^{-}/N_e^{+}$, computed from training annotations only. The
+implementation uses weight 1 if a label has no training positives.
+Weights do not change the decision threshold.
+
+\textbf{Track B: ordinal targets as four-class classification.}
+The head groups its logits by emotion and intensity class
+(Table~\ref{tab:training-settings}). The loss is mean cross-entropy
+across texts and emotions, and argmax within each group yields an
+integer intensity from 0 to 3. Thus the
+reference objective treats intensity as classification, not continuous
+regression, and does not explicitly penalize errors according to ordinal
+distance. No class weighting or probability threshold is applied to B.
+
+\textbf{Track C: masked multilingual binary prediction.}
+The head covers the pooled source-language schema. Training uses
+weighted binary cross-entropy only at known annotation cells, with
+weights estimated from observed source-training positives and negatives.
+Unknown cells contribute neither to the loss nor to weight estimation.
+Source-development metrics similarly exclude unknown cells. Prediction
+uses the fixed binary threshold, while English testing selects only
+native emotion outputs. Model emotions, native evaluation emotions,
+and intensity-class slots are represented separately rather than
+inferred from the head's dimensionality.
+
+The three thin track classes reuse a common fitting, prediction, and
+persistence lifecycle; task strategies provide validation, losses,
+decoding, and diagnostics. Models receive in-memory data, while dataset
+acquisition and partition preparation remain separate responsibilities.
+
+\subsection{Metrics and Model Selection}
+
+Following the task, the primary classification metric for A/C is
+macro-F1: calculate binary F1 separately for each emotion and take the
+unweighted mean. For the five English labels,
+\[
+ F_{1,e}=\frac{2\mathrm{TP}_e}
+ {2\mathrm{TP}_e+\mathrm{FP}_e+\mathrm{FN}_e},\qquad
+ F_{1,\mathrm{macro}}=\frac{1}{5}\sum_{e=1}^{5}F_{1,e}.
+\]
+Undefined binary precision, recall, or F1 is assigned zero. Equal label
+weighting prevents frequent emotions from dominating the aggregate;
+per-emotion precision, recall, support, and micro-F1 provide additional
+context. C selection averages over its six observed source emotions,
+not the five English target emotions. An entirely unobserved source
+emotion is marked undefined and omitted, rather than treated as a set
+of negative observations.
+
+For B, the primary score is the arithmetic mean of five per-emotion
+Pearson correlations between gold intensities and decoded integer
+predictions. Pearson captures association with the annotated intensity
+levels, while mean absolute error (MAE) measures the magnitude of
+mistakes on the 0--3 scale. Constant gold or predicted values, or fewer
+than two observations, make correlation undefined; the implementation
+flags such cases and contributes zero to the fixed-label mean, following
+the inspected BRIGHTER code. All five test correlations in the reported
+B run were defined. Reports also retain per-emotion 2-by-2 confusion
+matrices for A/C and 4-by-4 matrices for B, with actual classes in rows
+and predicted classes in columns. F1 and Pearson are not aggregated
+together across tracks.
+
+Validation and checkpoint saving occur after every epoch. A/C maximize
+development macro-F1 and B maximizes development mean Pearson; C uses
+source development exclusively. The best checkpoint is restored and
+exported before the CLI's separate final test phase. Test results do
+not change weights, thresholds, stopping, or selection. In this suite,
+thresholds were fixed, not tuned. The final selected-model development
+evaluation is stored separately and is not counted as another epoch.
+
+\subsection{Training Configuration}
+
+Table~\ref{tab:training-settings} collects the actual architecture,
+task-specific sizes, and hyperparameters from saved configurations,
+run metadata, and serialized training arguments. Parameter counts were
+verified from tensor shapes in the saved checkpoint headers, without
+loading model weights. Gradient checkpointing reduces activation memory;
+the effective batch size is nominal because the final update can be
+incomplete. The recorded settings were exercised on the listed GPU,
+but no general GPU-memory guarantee is claimed.
+
+\begin{table}[htbp]
+  \caption{Recorded Model Architecture and Training Configuration}
+  \label{tab:training-settings}
+  \centering
+  \normalsize
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}p{0.41\linewidth}p{0.55\linewidth}@{}}
+    \hline
+    Setting & Value \\
+    \hline
+    \multicolumn{2}{@{}l}{\textbf{Model architecture}} \\
+    Pretrained checkpoint & \path{FacebookAI/xlm-roberta-large} \\
+    Hub revision (short SHA) & \texttt{c23d21b0} \\
+    Encoder layers / hidden size & 24 / 1,024 \\
+    Feed-forward size / attention heads & 4,096 / 16 \\
+    Hidden / attention dropout & 0.1 / 0.1 \\
+    Encoder parameters & 558,840,832 \\
+    Total parameters, A / B / C & 559,895,557 / 559,910,932 / 559,896,582 \\
+    Head logits, A / B / C & 5 / 20 (5 emotions $\times$ 4 classes) / 6 \\
+    English evaluation emotions & 5 for each track \\
+    \hline
+    \multicolumn{2}{@{}l}{\textbf{Optimization and hardware}} \\
+    Optimizer / weight decay & AdamW / 0 \\
+    Initial learning rate / schedule & $10^{-5}$ / linear decay \\
+    Warmup & 0 steps \\
+    Adam $\beta_1$, $\beta_2$, $\epsilon$ & 0.9, 0.999, $10^{-8}$ \\
+    Maximum gradient norm & 1.0 \\
+    Maximum input length / padding & 256 tokens / dynamic per batch \\
+    Microbatch / accumulation / effective batch & 2 / 4 / 8 (nominal) \\
+    Gradient checkpointing & Enabled \\
+    Training / test inference precision & BF16 / BF16 \\
+    Device & One NVIDIA GeForce RTX 5060 Ti \\
+    Seed / maximum epochs & 42 / 10 \\
+    Early-stopping patience / minimum delta & 3 epochs / 0.001 \\
+    A/C threshold & 0.5 \\
+    Selected epochs, A / B / C & 4 / 10 / 8 \\
+    Completed epochs, A / B / C & 7 / 10 / 10 \\
+    Stop reason, A / B / C & Early stopping / epoch limit / epoch limit \\
+    \hline
+  \end{tabular*}
+\end{table}
+
+Early stopping monitors the same score as checkpoint selection. Minimum
+delta controls patience resets, not the choice of the absolute best
+checkpoint. The table distinguishes selected and completed epochs:
+A stopped early, whereas B and C reached their epoch limits. The CLI's
+shorter fixed-epoch default is not the recipe that produced these results.
+
+\subsection{Differences from the Published Reference}
+
+This is a modified reference implementation, not a claim of exact score
+reproduction. The inspected upstream scripts default to a shorter
+training schedule and evaluate the supplied test input every epoch
+without checkpoint saving. We instead use development-based selection,
+an extended epoch budget, optional stopping, and one final test phase.
+Our memory settings, explicit checkpoint revision, and leakage-controlled
+data preparation further specify conditions that cannot be assumed
+identical to the published experiments.
+
+For C, the inspected upstream code groups English with Germanic
+languages, fills absent emotion columns with zeros, and its source-data
+helper reads files from the test directory. Our explicit protocol
+follows the task paper's broader Indo-European grouping and uses only
+source train/source development, unknown-label masks, and target-native
+evaluation. These are differences from the inspected implementation;
+they do not establish which exact code paths produced the published
+scores. Controlled ablations would be needed to attribute any score
+change to an individual modification.

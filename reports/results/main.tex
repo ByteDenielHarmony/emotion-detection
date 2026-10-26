@@ -1,0 +1,103 @@
+% Report draft adapted from bare_jrnl.tex V1.4b (2015/08/26)
+% by Michael Shell; IEEEtran.cls V1.8b or later.
+% Source: https://www.overleaf.com/latex/templates/one-column-ieee-journal-article/ykctxqgxptrs
+% Modified for this project's technical report: report scaffold,
+% project goals, methods, results, reproducibility, and BibTeX references.
+% This modified file is maintained by the project contributors, not the
+% original template author; use this repository for support.
+%
+% Original template legal notice:
+% This code is offered as-is without any warranty either expressed or
+% implied; without even the implied warranty of MERCHANTABILITY or
+% FITNESS FOR A PARTICULAR PURPOSE!
+% User assumes all risk.
+% In no event shall the IEEE or any contributor to this code be liable for
+% any damages or losses, including, but not limited to, incidental,
+% consequential, or any other damages, resulting from the use or misuse
+% of any information contained here.
+% All comments are the opinions of their respective authors and are not
+% necessarily endorsed by the IEEE.
+% This work is distributed under the LaTeX Project Public License (LPPL),
+% version 1.3 (http://www.latex-project.org/), and may be freely used,
+% distributed and modified. Retain all contribution notices and credits.
+
+\documentclass[journal,onecolumn]{IEEEtran}
+\usepackage{url}
+\usepackage{graphicx}
+\graphicspath{{../figures/}}
+
+% All editable title-page details live in this file.
+\input{metadata}
+
+\title{\reportTitle}
+\author{\reportAuthors\\
+  \reportAffiliation\\
+  \texttt{\reportEmails}%
+  \thanks{Course: \reportCourse. Instructor: \reportInstructor.
+  Assignment: \reportAssignment.
+  Team/group: \reportGroup. Submission date: \reportSubmissionDate.}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This project investigates multilabel emotion detection in text, motivated
+by automated analysis of customer feedback and social media. Stage~1
+establishes an auditable, modified reference implementation of the
+SemEval-2025 Task~11 baselines using independently fine-tuned XLM-RoBERTa-large
+models. Prior research and task-specific use support this model family
+as a practical proof of concept.
+Separate data-preparation paths preserve presence and intensity
+annotations, control literal partition overlaps, and mask unknown labels
+in cross-lingual training. One English-target suite achieved test
+macro-F1 0.6978 for emotion presence, mean per-emotion Pearson 0.6982
+for intensity, and macro-F1 0.4191 for cross-lingual presence detection.
+Checkpoint selection used development data only; published-score
+comparisons are descriptive because training and preparation conditions
+differ. The baseline provides the comparison point for Stage~2.
+Planned work compares ModernBERT and BiLSTM,
+reannotated GoEmotions enrichment, probability-based ensembles, and a
+single classifier for joint presence and intensity prediction.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Emotion recognition, intensity estimation, multilabel classification,
+cross-lingual transfer, SemEval-2025.
+\end{IEEEkeywords}
+
+\input{sections/introduction}
+\input{sections/related_work}
+\input{sections/data}
+\input{sections/methods}
+\input{sections/baseline_results}
+\input{sections/reproducibility}
+\input{sections/limitations}
+\input{sections/conclusion}
+
+\appendices
+\section{Use of LLMs and AI Agents}
+
+AI tools assisted several parts of the project:
+\begin{itemize}
+  \item \textbf{GPT-6 in ChatGPT} assisted project planning and the
+  formulation and refinement of the project goals.
+  \item \textbf{GPT-6.1 Sol, with reasoning set to high, through OpenCode}
+  assisted software development, analysis, and preparation of this
+  technical report.
+  \item \textbf{Cursor, an agentic IDE}, assisted development of the
+  illustrative reports and visualizations used to present the results.
+\end{itemize}
+These uses are development and writing assistance, not additional
+emotion-classification models evaluated in the reported experiments.
+Numerical claims in this report are grounded in saved run artifacts;
+code verification is described in
+Section~\ref{sec:reproducibility}. AI assistance does not itself establish
+the correctness of generated code, interpretations, or citations, and
+the disclosure does not imply that every output has undergone independent
+human verification. Responsibility for reviewing the final submission
+remains with the project team.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

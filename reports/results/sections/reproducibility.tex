@@ -1,0 +1,97 @@
+\section{Code and Experiment Reproducibility}
+\label{sec:reproducibility}
+
+\subsection{Recorded Environment and Provenance}
+
+The saved run identifies the following sources and dependency lock:
+\begin{center}
+  \small
+  \begin{tabular}{lp{0.73\linewidth}}
+    Training code & \path{cb926d86bc1abf32ed604a3021892d8eb03396ce} \\
+    Hub revision & \path{c23d21b0620b635a76227c604d44e43a9f0ee389} \\
+    Data revision & \path{44ddc04d0fcf2ee90c5e4caf531d4d0fa36b755a} \\
+    Lock SHA-256 & \texttt{73ded8250fab6bae21502b2995f9a1d6e5bec691c79f095e6165351661eabf30} \\
+  \end{tabular}
+\end{center}
+The training working tree was recorded as clean.
+These identify the recorded run, rather than retroactively assigning it
+a later source revision. Table~\ref{tab:software-environment} records
+the software environment; training settings are listed in
+Table~\ref{tab:training-settings}. Full deterministic training was not
+enabled, so these records support repeatability without guaranteeing
+bit-identical GPU results across systems.
+
+\begin{table}[htbp]
+  \caption{Recorded Experiment Software Environment}
+  \label{tab:software-environment}
+  \centering
+  \normalsize
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}ll@{}}
+    \hline
+    Component & Version \\
+    \hline
+    Python & 3.12.15 \\
+    PyTorch & 2.14.1 \\
+    Transformers & 4.57.6 \\
+    Accelerate & 1.15.0 \\
+    NumPy & 2.5.4 \\
+    pandas & 3.1.0 \\
+    scikit-learn & 1.9.1 \\
+    CUDA runtime & 13.0 \\
+    \hline
+  \end{tabular*}
+\end{table}
+
+Preparation records per-source hashes and canonical split fingerprints;
+each test report additionally stores the exact test-frame fingerprint,
+row count, selection role, and actual inference precision. Test-frame
+fingerprints can differ between A and C even for the same English texts
+because C includes additional masks and provenance columns.
+
+\subsection{Environment Setup and Execution}
+
+From the repository root, \texttt{uv sync --locked} installs the locked
+Python environment. A standard Python 3.12 virtual environment and the
+hash-pinned \path{requirements.txt} export are also supported; the README
+provides the pip-only setup. Preparation is explicit, and training loads
+prepared data read-only unless requested otherwise. The recorded model
+and training configuration is summarized in Table~\ref{tab:training-settings}.
+
+The default registered release is the pinned snapshot in
+Section~\ref{sec:data}; substitute neither another release nor a
+fine-tuned checkpoint when reproducing these results. The runner
+creates a new suite and tests each selected model once after export.
+For future development runs, use \path{--skip-test}; do not rerun
+the recorded test evaluation as part of iterative tuning. Explicit CUDA
+and BF16 requests fail when unsupported rather than silently changing
+the device or precision.
+
+\subsection{Artifacts and Verification}
+
+Each suite contains separate \path{a/}, \path{b/}, and \path{c/}
+children, plus \path{summary.json}. Each child retains a self-contained
+\path{checkpoint/} with weights, tokenizer, label mappings, threshold,
+and metadata. \path{epoch_history.jsonl} records chronological
+development diagnostics, \path{validation_report.json} describes the
+selected checkpoint, and \path{metadata.json} records provenance and
+settings. Final testing writes separate \path{test_metrics.json},
+\path{test_report.json}, and \path{test_predictions.csv}; IDs and row
+order are preserved. Existing runs and test outputs cannot be
+overwritten through the runner. Intermediate checkpoint rotation is
+limited to the current run, while epoch histories are retained.
+Generated datasets and large model artifacts are not tracked in Git;
+access to the recorded results therefore requires preserving the suite
+directory or obtaining its artifact bundle, rather than cloning code alone.
+
+The implementation validates all requested data and protocols before
+loading a model, runs tracks sequentially, and releases model references
+and CUDA caches between tracks. Synthetic tests exercise validation,
+duplicate handling, source-role isolation, masks, metric edge cases,
+tiny-model fit/save/load lifecycles, checkpoint selection, and final-test
+non-overwrite protections. A verification run on the current code
+completed with 492 tests passed and five Transformers warnings about falling
+back from filesystem modification times to numerical checkpoint
+ordering. Ruff and whitespace checks also passed. These synthetic
+checks are distinct from the saved full-size GPU experiment; they do
+not independently reproduce its scores.

@@ -1,0 +1,99 @@
+\section{Introduction and Objectives}
+\label{sec:introduction}
+
+\subsection{Problem and Motivation}
+
+Customer feedback and social media generate large volumes of text that
+are difficult to examine manually. Automated analysis of emotional
+expressions could help summarize recurring customer concerns, distinguish
+different reactions to products or services, and study responses to
+events in online discussions. Broad sentiment categories such as positive,
+negative, and neutral provide only a partial description: a negative
+reaction may express anger, fear, or sadness, and one text may convey
+several emotions simultaneously. Multilabel emotion classification aims
+to preserve these distinctions rather than assign a single dominant label.
+
+For these applications to be reliable, classifiers must do more than
+perform well on their training domain. Customer reviews and social media
+posts differ in vocabulary, writing style, and emotion distributions;
+informal wording, ambiguous expressions, and less frequent emotions can
+also make classification difficult. Improving accuracy, robustness, and
+generalization would make aggregate analyses more dependable across such
+settings. Emotion intensity provides a complementary signal about the
+strength of an expression. These predictions concern emotions perceived
+in text, not a verified account of the writer's internal emotional state
+\cite{muhammad-etal-2025-brighter}.
+
+We study these questions using SemEval-2025 Task~11
+\cite{muhammad-etal-2025-semeval}: Track~A predicts binary emotion
+presence, Track~B predicts intensity on a 0--3 scale, and Track~C examines
+cross-lingual transfer without target-language training supervision.
+Our main focus is English, with the five emotion categories anger,
+fear, joy, sadness, and surprise. The benchmark provides a controlled
+setting for evaluating the proposed methods.
+
+\subsection{Project Goals}
+\label{sec:project-goals}
+
+The main goal is to investigate and improve multilabel emotion detection
+from text, using the RoBERTa-family baseline described for SemEval-2025
+Task~11~\cite{muhammad-etal-2025-semeval} as the reference point. The main
+experiments focus on English emotion classification (Track~A), with an
+additional investigation of intensity prediction (Track~B). Stage~1
+establishes a reproducible reference implementation and documents its
+results and deviations from the published setup. Reproducing the baseline
+procedure and comparing its scores does not, by itself, establish an exact
+reproduction. We treat the baseline as a proof of concept and a comparison
+point, chosen on the research and task-specific grounds explained in
+Section~\ref{sec:baseline-choice}, rather than as an assumed optimal model.
+The planned extensions address the following questions:
+
+\begin{enumerate}
+  \item \textbf{Comparison of neural architectures.}
+  Fine-tune alternative Transformer encoders, particularly ModernBERT,
+  and train a traditional BiLSTM model. Compare them with the RoBERTa-family
+  baseline to assess how different architectures perform on emotion
+  classification under consistent data and evaluation policies.
+
+  \item \textbf{Training data enrichment.}
+  Investigate whether adding a selected subset of GoEmotions improves
+  classification and cross-domain generalization. Reannotate the selected
+  examples according to the target emotion categories rather than assuming
+  that the original taxonomies are interchangeable. Document the selection
+  and annotation procedure, and compare enriched training against the same
+  model trained only on the original training data, keeping evaluation
+  partitions unchanged.
+
+  \item \textbf{Probability-based ensembles.}
+  Explore combining the predicted probabilities of independently trained
+  RoBERTa-family and ModernBERT models, potentially including BiLSTM.
+  Determine whether their predictions are complementary and whether an
+  ensemble improves on its individual members. Choose combination weights
+  and decision thresholds using development data only.
+
+  \item \textbf{Joint emotion and intensity prediction.}
+  Use the jointly aligned English A+B dataset to investigate whether one
+  classifier can accurately predict both emotion presence and its
+  intensity. Pair each text's Track~A presence labels with its Track~B
+  intensity annotations to support a shared model with task-specific
+  outputs, and compare joint prediction with separately trained
+  task-specific models on the same evaluation examples. Preserve both
+  annotation sets independently: a presence label must not be fabricated
+  from intensity or silently changed to agree with it. This joint-data
+  experiment remains separate from the official-input reference baselines.
+
+  \item \textbf{Consistent experimental evaluation.}
+  Compare proposed approaches against the reference implementation using
+  macro-F1 as the primary emotion-classification metric, together with
+  per-emotion analysis, including less frequent emotions. Evaluate intensity
+  using mean per-emotion Pearson correlation, with MAE as a supplementary
+  measure. Use development data for model selection and reserve held-out
+  test evaluation for the final comparison. Identify both improvements and
+  limitations rather than assuming that greater complexity or more data
+  will improve performance.
+\end{enumerate}
+
+These extensions are research objectives, not claims of completed
+experiments or demonstrated gains. Track~C remains a separate cross-lingual
+reference experiment; its source-development results must not be treated
+as directly comparable to English in-language development results.

@@ -1,0 +1,121 @@
+\section{Baseline Results and Discussion}
+\label{sec:baseline-results}
+
+The figures in this section describe the English reference suite
+\path{reference-suite-20261025T012304769102Z-4ebe31a1}.
+They summarize existing run artifacts for the modified reference
+implementation.
+All numerical results below are read from saved development/test reports
+and epoch histories; preparing the report required no new model evaluation.
+
+\subsection{Development Progress}
+Figure~\ref{fig:development-progress} shows the development metrics used
+for checkpoint selection, with source development used for Track~C.
+For A, macro-F1 increased from 0.5335 in epoch one to its selected maximum
+of 0.7396 in epoch four. The next three epochs did not improve that
+maximum, triggering early stopping after epoch seven. B started with
+mean Pearson $-0.0167$, reached 0.7198 at epoch seven, and attained its
+absolute maximum of 0.7199 at epoch ten. The final gain was smaller than
+the patience-reset delta, but the epoch-ten checkpoint was still the
+absolute best. C reached source-development macro-F1 0.7453 at epoch
+eight and completed the ten-epoch budget. Its selection score covers
+different languages and six emotions, so it is not an English-test
+generalization estimate or a directly comparable counterpart to A's score.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{development_progress.png}
+  \caption{Per-epoch development progress: A macro-F1, B mean Pearson,
+  and C source-development macro-F1. Diamonds mark selected checkpoints;
+  the dotted vertical line marks A's early stopping. The panels use
+  different vertical scales and include no test-performance curves.}
+  \label{fig:development-progress}
+\end{figure}
+
+\subsection{Final Test Performance by Emotion}
+Figure~\ref{fig:test-per-emotion} reports final held-out test performance
+over the five native English emotion categories.
+The final scores are A macro-F1 0.6978, B mean Pearson 0.6982, and C
+macro-F1 0.4191. A's micro-F1 is 0.7253; C's is 0.4254. For A, the
+development-to-test decrease is 0.0418, while B's is 0.0217.
+
+In A, fear has the strongest F1 (0.7966) and anger the weakest (0.5611).
+Anger is also the least frequent positive test label: 322 of 2,767 texts,
+compared with 1,544 for fear. Its precision of 0.4413 and recall of
+0.7702 indicate many false positives, despite relatively high recall.
+This illustrates the value of label-specific precision and recall
+alongside aggregate scores.
+
+For B, joy and sadness have the strongest correlations (0.7473 and
+0.7408), with anger lowest at 0.6130. Overall MAE is 0.2546; fear has
+the largest per-emotion MAE, 0.4120. The saved confusion matrices also
+show that surprise intensity 3 is never predicted, despite 37 such gold
+examples. Thus a positive aggregate correlation does not imply accurate
+recognition of every intensity level.
+
+C performs best on sadness (F1 0.5863) and joy (0.5612), and worst on
+surprise (0.2877). Its fear precision is 0.9591 but recall only 0.1975;
+the confusion matrix contains 1,239 missed positive fear labels. The
+results identify low recall as a central weakness of the cross-lingual
+model.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{test_per_emotion.png}
+  \caption{Final English test performance per emotion: F1 for A/C and
+  Pearson correlation for B. Dashed lines show each track's aggregate
+  macro-F1 or mean Pearson. Metrics are not interchangeable across tracks,
+  and the panels use different horizontal scales.}
+  \label{fig:test-per-emotion}
+\end{figure}
+
+\subsection{Comparison with the Published Baseline}
+Figure~\ref{fig:performance-comparison} places the saved scores alongside
+the English organizers' baseline test scores from the task
+overview~\cite{muhammad-etal-2025-semeval}.
+The task paper's Tables~2--4 report English RoBERTa baseline scores of
+0.708 for A, 0.641 for B, and 0.375 for C. Subtracting these values
+from our test scores gives $-0.0102$, $+0.0572$, and $+0.0441$,
+respectively. These are absolute metric differences, not relative
+percentage improvements. Our A result is slightly lower, whereas B
+and C are higher in this descriptive comparison.
+
+All three models use the same pretrained source. Differences from the
+published setup include the selection policy, epoch budget, preparation,
+and C protocol described in Section~\ref{sec:methods}. Published
+development scores are unavailable. The limitations of this comparison
+are discussed in Section~\ref{sec:limitations}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{performance_comparison.png}
+  \caption{Comparison of the modified reference implementation with
+  the published English baseline. Test differences are our score minus
+  the organizers' baseline score. Published development scores are
+  unavailable; C's source-development score (asterisk) is not directly
+  comparable to English target-test performance.}
+  \label{fig:performance-comparison}
+\end{figure}
+
+\subsection{What the Baseline Establishes for Stage 2}
+
+We will retain this implementation and its recorded configuration as
+the reference for Stage~2. The completed training, checkpoint export,
+and held-out predictions establish a functional end-to-end proof of
+concept, while A's macro-F1 of 0.6978 provides a concrete starting
+point for the main classification experiments. B supplies a separate
+intensity reference for the joint A+B investigation; C provides an
+auxiliary transfer experiment with lower target recall.
+
+There is also a reason to continue beyond it. The organizers reported
+leading English Track~A submissions at macro-F1 0.823, above their
+RoBERTa reference of 0.708~\cite{muhammad-etal-2025-semeval}. This
+demonstrates headroom within the task. Along with our per-emotion
+weaknesses, these results motivate controlled architecture,
+training-data, and ensemble comparisons. We therefore keep RoBERTa as
+the comparator while investigating improvements, using development data
+for new design choices and respecting the holdout limitation in
+Section~\ref{sec:limitations}.
+
+% Figure files are retained under reports/figures/. The main document sets
+% their search path relative to the working directory reports/results/.
