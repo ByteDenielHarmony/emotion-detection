@@ -38,8 +38,9 @@ reference data retain 2,762 training examples after overlap removal; adding
   items out of the pack. The worked examples are available on demand with gold
   labels and explanations. The practice items start unlabeled. Annotators
   submit any combination of the five emotions, or explicitly choose none.
-  After the round, the app shows gold labels and explanations for correct
-  answers and queues missed items for the next round.
+  After the round, review shows missed items by default, without their gold
+  labels or explanations. Annotators can switch to all items to see feedback
+  for correct answers. Missed items return in the next round.
 - **Live annotation.** Unlock it when all 35 practice items have been answered
   correctly. Save practice progress across restarts, separately from live
   labels. There is no separate qualification test.

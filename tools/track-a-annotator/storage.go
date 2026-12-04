@@ -93,24 +93,25 @@ func (s practiceState) roundFinished() bool { return len(s.Answers) == len(s.Pen
 type practiceFeedback struct {
 	position int
 	item     trainingItem
+	correct  bool
 }
 
 // Called only after all the pending items have an answer.
 func (s practiceState) review(pack trainingPack) ([]practiceFeedback, practiceState) {
-	var correct []practiceFeedback
+	feedback := make([]practiceFeedback, 0, len(s.Pending))
 	next := practiceState{Pending: make([]string, 0, len(s.Pending)), Round: s.Round}
 	for i, id := range s.Pending {
 		item := pack.practice[id]
-		if s.Answers[i] == item.gold {
-			correct = append(correct, practiceFeedback{position: i + 1, item: item})
-		} else {
+		correct := s.Answers[i] == item.gold
+		feedback = append(feedback, practiceFeedback{position: i + 1, item: item, correct: correct})
+		if !correct {
 			next.Pending = append(next.Pending, id)
 		}
 	}
 	if next.Round > 0 && !next.complete() {
 		next.Round++
 	}
-	return correct, next
+	return feedback, next
 }
 
 var annotationHeader = append(append([]string{"id"}, emotions[:]...), "needs_review")
