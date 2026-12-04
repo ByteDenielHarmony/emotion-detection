@@ -217,7 +217,15 @@ git diff --check
 - Preserve `.gitkeep` exceptions in ignored directories. Do not commit virtual
   environments, caches, real dataset fixtures, or large model artifacts.
 - Keep selected result summaries tracked under `reports/results/`.
-- Preserve unrelated changes. Do not stage, commit, or discard work unless asked.
+- Preserve unrelated changes. Commit proactively after each meaningful, coherent
+  change unless the operator instructs otherwise. Stage only changes made for the
+  current task. Do not discard existing work unless the operator asks.
+- Use `<type>: <summary>` commit messages with a short, imperative summary,
+  for example: `feat: add standalone A/B/C batch data preparation`.
+- Sign every commit when commit signing is configured. If signing is not
+  configured, commit unsigned. If signing is configured but signing fails,
+  stop and report the error to the operator. Do not retry unsigned or disable
+  signing to bypass the failure.
 
 ## Documentation
 
