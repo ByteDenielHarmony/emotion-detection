@@ -236,6 +236,7 @@ __marimo__/
 /reports/build/
 /reports/*.pdf
 /reports/results/bare_jrnl.pdf
+/reports/results/main.pdf
 /reports/**/*.aux
 /reports/**/*.bbl
 /reports/**/*.bcf

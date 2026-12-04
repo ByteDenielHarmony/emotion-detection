@@ -471,14 +471,20 @@ and the joint pipeline's existing behavior are unchanged.
 ## Build the LaTeX report
 
 The report starts from Overleaf's [one-column IEEE journal template](https://www.overleaf.com/latex/templates/one-column-ieee-journal-article/ykctxqgxptrs).
-Its entry point is `reports/results/bare_jrnl.tex`; accompanying example
-bibliographies are under `reports/results/bibtex/`. Keep template license notices
+The report draft entry point is `reports/results/main.tex`, with chapter sources
+under `reports/results/sections/` and citations in `reports/results/references.bib`.
+Fill in `reports/results/metadata.tex` for all author, affiliation, course,
+and submission details; no chapter edits are needed.
+The unchanged template is retained as `reports/results/bare_jrnl.tex`, with example
+bibliographies under `reports/results/bibtex/`. Keep template license notices
 when adapting the sources, and include an AI-usage appendix in the report.
 
 Use [Tectonic **0.17.0**](https://github.com/tectonic-typesetting/tectonic/releases/tag/tectonic%400.17.0),
 installed locally under `.tools/tectonic/`. No systemwide TeX installation or
-Python environment is needed. Download the release matching your OS and CPU;
-Windows users should use `tectonic.exe` in the build command below.
+Python environment is needed. Download the release matching your OS and CPU.
+The build script requires a POSIX shell (Linux/macOS, or WSL on Windows).
+For a native Windows build, run `tectonic.exe` directly from the source directory
+with `--keep-logs --outdir ../build main.tex`, then rename `main.pdf` to `report.pdf`.
 
 For **Linux x86_64**, the following bash commands require `curl`, `tar`, and
 `sha256sum`. Run from the repository root:
@@ -501,21 +507,24 @@ tar -xzf .tools/tectonic/tectonic.tar.gz -C .tools/tectonic
 .tools/tectonic/tectonic --version
 ```
 
-Compile from the source directory so relative bibliography and figure paths work:
+Compile from the repository root:
 
 ```bash
-cd reports/results
-mkdir -p ../build
-../../.tools/tectonic/tectonic --keep-logs --outdir ../build bare_jrnl.tex
-cd ../..
+./compile-report.sh
 ```
 
-The PDF and log are `reports/build/bare_jrnl.pdf` and
-`reports/build/bare_jrnl.log`. Tectonic handles compilation passes and BibTeX when
-enabled in the source; the unchanged template uses an inline bibliography.
+The script resolves paths relative to itself, so it can also be invoked from
+another working directory. It creates the build directory, compiles from the
+source directory so relative paths work, and renames the successful PDF to
+`reports/build/report.pdf`. A failed build leaves the previous report untouched.
+The compiler log remains `reports/build/main.log`.
+Tectonic handles compilation passes and BibTeX for the report's references;
+the unchanged template instead uses an inline bibliography.
 The first build downloads TeX support files, including `IEEEtran.cls`, into
-Tectonic's user cache. Later builds can use `--only-cached` to forbid downloads,
-provided all required files are already cached.
+Tectonic's user cache. Extra script arguments are forwarded to Tectonic: use
+`./compile-report.sh --only-cached` to forbid downloads once all required files
+are cached, or `./compile-report.sh --bundle /absolute/path/to/bundle.ttb` to
+select a bundle.
 
 **Current limitations:** the unchanged template compiles, but Tectonic substitutes
 Latin Modern for IEEEtran's Times fonts and emits fontconfig warnings on the
