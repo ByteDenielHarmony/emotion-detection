@@ -28,9 +28,10 @@ reference data retain 2,762 training examples after overlap removal; adding
 
 ## 2. Train annotators with the terminal app
 
-- Run the [Track A annotator](../tools/track-a-annotator/) with the subset CSV
-  and the coordinator's training pack. The app remembers the annotator's name
-  locally.
+- Run the [Track A annotator](../tools/track-a-annotator/) with the coordinator's
+  training pack and `--practice-only` to train before the live subset is ready.
+  Supply the subset CSV for live annotation. The app remembers the annotator's
+  name and practice progress across both modes.
 - **Practice.** Curate 35 practice items and 15 distinct worked examples from
   the pinned English Track A training split, with several positives for each
   emotion and cases with multiple emotions or none. Keep development and test
