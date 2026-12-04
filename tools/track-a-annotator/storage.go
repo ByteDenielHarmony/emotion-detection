@@ -93,7 +93,7 @@ func (s practiceState) roundFinished() bool { return len(s.Answers) == len(s.Pen
 type practiceFeedback struct {
 	position int
 	item     trainingItem
-	correct  bool
+	answer   labels
 }
 
 // Called only after all the pending items have an answer.
@@ -102,9 +102,9 @@ func (s practiceState) review(pack trainingPack) ([]practiceFeedback, practiceSt
 	next := practiceState{Pending: make([]string, 0, len(s.Pending)), Round: s.Round}
 	for i, id := range s.Pending {
 		item := pack.practice[id]
-		correct := s.Answers[i] == item.gold
-		feedback = append(feedback, practiceFeedback{position: i + 1, item: item, correct: correct})
-		if !correct {
+		answer := s.Answers[i]
+		feedback = append(feedback, practiceFeedback{position: i + 1, item: item, answer: answer})
+		if answer != item.gold {
 			next.Pending = append(next.Pending, id)
 		}
 	}

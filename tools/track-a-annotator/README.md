@@ -76,11 +76,11 @@ narrower windows. The minimum terminal size is **36 columns × 14 rows**.
 - During practice, **e** opens all 15 worked examples in a scrollable document;
   **e** or **Esc** restores the previous view, including its reading position
   and any draft. Round review shows missed items by default. Press **f** to
-  toggle between missed items and all items. Gold labels and explanations
-  appear only for items you answered correctly. Missed items return in the
-  next round. Confirm the final review to save completion. If you supplied a
-  live subset, press **Enter** at the ready screen to start or resume live
-  annotation.
+  toggle between missed items and all items. For each missed item, compare
+  your submitted answer with the gold labels and read the explanation.
+  The retry round shows the text again with blank checkboxes. Confirm the
+  final review to save completion. If you supplied a live subset, press
+  **Enter** at the ready screen to start or resume live annotation.
 - In live annotation, toggle **Needs review** independently of your
   best-effort labels. The flag alone does not count as an answer.
 - **q** or **Ctrl+C** quits. Submitted answers survive restarts; unsubmitted

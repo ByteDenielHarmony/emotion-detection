@@ -381,16 +381,20 @@ func (m *app) entryHeading(heading string) string {
 	return rule + " " + bold.Render(heading) + " " + rule
 }
 
-func (m *app) feedbackEntry(heading string, item trainingItem) string {
-	return fmt.Sprintf("%s\n\n%s\n\n%s %s\n\n%s\n%s",
-		m.entryHeading(heading), displayText(item.text), bold.Render("Gold labels:"),
-		item.gold.description(), bold.Render("Explanation"), displayText(item.explanation))
+func (m *app) feedbackEntry(heading string, item trainingItem, answer *labels) string {
+	labelLines := bold.Render("Gold labels:") + " " + item.gold.description()
+	if answer != nil {
+		labelLines = bold.Render("Your answer:") + " " + answer.description() + "\n" + labelLines
+	}
+	return fmt.Sprintf("%s\n\n%s\n\n%s\n\n%s\n%s",
+		m.entryHeading(heading), displayText(item.text), labelLines,
+		bold.Render("Explanation"), displayText(item.explanation))
 }
 
 func (m *app) examplesDocument() string {
 	entries := make([]string, 0, len(m.pack.examples))
 	for i, item := range m.pack.examples {
-		entries = append(entries, m.feedbackEntry(fmt.Sprintf("Example %02d", i+1), item))
+		entries = append(entries, m.feedbackEntry(fmt.Sprintf("Example %02d", i+1), item, nil))
 	}
 	return strings.Join(entries, "\n\n")
 }
@@ -406,10 +410,10 @@ func (m *app) reviewDocument() string {
 	entries := []string{muted.Render(title)}
 	for _, feedback := range m.feedback {
 		heading := fmt.Sprintf("Item %02d", feedback.position)
-		if !feedback.correct {
-			entries = append(entries, m.entryHeading(heading+" - To retry")+"\n\n"+displayText(feedback.item.text))
+		if feedback.answer != feedback.item.gold {
+			entries = append(entries, m.feedbackEntry(heading+" - To retry", feedback.item, &feedback.answer))
 		} else if m.reviewAll {
-			entries = append(entries, m.feedbackEntry(heading+" - Correct", feedback.item))
+			entries = append(entries, m.feedbackEntry(heading+" - Correct", feedback.item, nil))
 		}
 	}
 	return strings.Join(entries, "\n\n")

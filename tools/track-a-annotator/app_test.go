@@ -39,8 +39,9 @@ func TestPracticeAndLiveResume(t *testing.T) {
 
 	toggleControl(m, 0)
 	press(m, 'e')
-	if m.screen != exampleScreen || !strings.Contains(m.examples.content, "Gold labels:") {
-		t.Fatal("worked example did not show gold labels")
+	if m.screen != exampleScreen || !strings.Contains(m.examples.content, "Gold labels:") ||
+		strings.Contains(m.examples.content, "Your answer:") {
+		t.Fatal("worked example did not show standalone gold feedback")
 	}
 	press(m, tea.KeyEnd, tea.KeyEscape)
 	if m.screen != practiceScreen || m.controls.answer != 1 {
@@ -59,18 +60,20 @@ func TestPracticeAndLiveResume(t *testing.T) {
 		answer(m, pack.practice[id].gold)
 	}
 	review := ansi.Strip(m.View().Content)
+	details := ansi.Strip(m.body.content)
 	if m.screen != reviewScreen || !strings.Contains(review, "Correct: 34") ||
 		!strings.Contains(review, "To retry: 1") || !strings.Contains(review, "Round accuracy: 97%") ||
-		!strings.Contains(m.body.content, "Practice text 01") || strings.Contains(m.body.content, "Practice text 02") ||
-		strings.Contains(m.body.content, "Gold labels:") || strings.Contains(m.body.content, "Explanation 01") {
-		t.Fatal("default review did not show only missed texts without answers")
+		!strings.Contains(details, "Practice text 01") || strings.Contains(details, "Practice text 02") ||
+		!strings.Contains(details, "Your answer: Anger\nGold labels: Anger, Joy") ||
+		!strings.Contains(details, "Explanation 01") {
+		t.Fatal("default review did not explain the missed answer")
 	}
 	press(m, 'f')
 	missed, _, found := strings.Cut(ansi.Strip(m.body.content), "Item 02")
-	if !found || !strings.Contains(missed, "Practice text 01") || strings.Contains(missed, "Gold labels:") ||
-		!strings.Contains(m.body.content, "Practice text 02") || !strings.Contains(m.body.content, "Explanation 02") ||
-		strings.Contains(m.body.content, "Explanation 01") {
-		t.Fatal("all-items review did not preserve order or limit detailed feedback to correct answers")
+	if !found || !strings.Contains(missed, "Your answer: Anger\nGold labels: Anger, Joy") ||
+		!strings.Contains(missed, "Explanation 01") ||
+		!strings.Contains(m.body.content, "Practice text 02") || !strings.Contains(m.body.content, "Explanation 02") {
+		t.Fatal("all-items review did not preserve feedback in item order")
 	}
 	press(m, tea.KeyEnd)
 	reviewTop := m.body.top
@@ -84,8 +87,9 @@ func TestPracticeAndLiveResume(t *testing.T) {
 	}
 	press(m, tea.KeyEnter)
 	if m.screen != practiceScreen || len(m.practice.Pending) != 1 ||
-		m.practice.Pending[0] != pack.practiceIDs[0] || m.practice.Round != 2 {
-		t.Fatal("retry round contains the wrong practice items")
+		m.practice.Pending[0] != pack.practiceIDs[0] || m.practice.Round != 2 ||
+		m.body.content != "Practice text 01" || m.controls != (annotationControls{}) {
+		t.Fatal("retry round did not show the missed item with a blank answer and no feedback")
 	}
 	m = launch(input)
 	if !strings.Contains(ansi.Strip(m.View().Content), "Round 2") {

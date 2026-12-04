@@ -169,8 +169,11 @@ func TestAllMissedReviewAndCompletionPathScroll(t *testing.T) {
 		}
 	}
 	for range 2 {
-		if !strings.Contains(m.body.content, "Practice text 35") || strings.Contains(m.body.content, "Gold labels:") {
-			t.Fatal("all-missed round did not show the texts without an answer key")
+		details := ansi.Strip(m.body.content)
+		if !strings.Contains(details, "Practice text 35") ||
+			!strings.Contains(details, "Your answer: No target emotion\nGold labels: Anger") ||
+			!strings.Contains(details, "Your answer: Anger\nGold labels: No target emotion") {
+			t.Fatal("all-missed round did not distinguish an explicit none from the correct answer")
 		}
 		press(m, 'f')
 	}
