@@ -26,39 +26,35 @@ reference data retain 2,762 training examples after overlap removal; adding
 - Give annotators a CSV with stable `id` and `text` columns. Show only the
   summary text, without the full post, author name, or sampling cues.
 
-## 2. Build the terminal annotation app and training mode
+## 2. Train annotators with the terminal app
 
-- Accept the subset CSV path as a command-line argument. Ask for the annotator's
-  name on first launch and remember it locally.
-- **Practice.** Curate a fixed set of examples from the original English
-  Track A training split, with several positive examples for each emotion and
-  examples with multiple emotions or none. Show each example without its gold
-  labels. If the annotator submits an incorrect combination, ask them to try
-  again without revealing any correct labels. Show the gold labels and a brief
-  explanation only after the annotator gets all five decisions right.
-- **Qualification.** After practice, give the annotator a separate set of
-  previously unseen Track A training examples that covers all five emotions.
-  Agree on the pass criterion before the pilot and score the first submitted
-  answer for each item. Give only an overall pass/fail result, with no answer
-  key. If the annotator does not pass, let them return to practice and then try
-  a fresh qualification set. Keep the Track A development and test splits out
-  of both modes.
-- **Live annotation.** Unlock it only after the annotator passes qualification,
-  and remember their qualification status across restarts. Keep practice and
-  qualification responses separate from the live CSV.
+- Run the [Track A annotator](../tools/track-a-annotator/) with the subset CSV
+  and the coordinator's training pack. The app remembers the annotator's name
+  locally.
+- **Practice.** Curate 35 practice items and 15 distinct worked examples from
+  the pinned English Track A training split, with several positives for each
+  emotion and cases with multiple emotions or none. Keep development and test
+  items out of the pack. The worked examples are available on demand with gold
+  labels and explanations. The practice items start unlabeled. Annotators
+  submit any combination of the five emotions, or explicitly choose none.
+  After the round, the app shows gold labels and explanations for correct
+  answers and queues missed items for the next round.
+- **Live annotation.** Unlock it when all 35 practice items have been answered
+  correctly. Save practice progress across restarts, separately from live
+  labels. There is no separate qualification test.
 - Show one summary at a time. Shuffle the live examples separately for each
   annotator to reduce sequence bias, and preserve that order across restarts.
 - Save each live submission immediately to a CSV named for the subset and
   annotator, such as `webis_tldr_pilot_alex.csv`. Record the sample ID, five
   binary labels, and a `needs_review` flag. Resume without losing progress or
-  recording the same ID twice.
+  recording the same ID twice. Record elapsed time in a separate local session log.
 
 ## 3. Run a 100-summary pilot
 
 - Draft short annotation guidelines with examples of multiple target emotions,
-  no target emotion, and summaries that lack enough context. Have two qualified
-  teammates independently label **the same 100 summaries** in different
-  randomized orders and without seeing each other's labels.
+  no target emotion, and summaries that lack enough context. Have two teammates
+  complete practice, then independently label **the same 100 summaries** in
+  different randomized orders and without seeing each other's labels.
 - Before resolving disagreements, report the percentage of summaries with any
   label disagreement, per-emotion raw agreement and Cohen's kappa where defined,
   and positive counts for each annotator. Track how many summaries are unclear

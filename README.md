@@ -589,6 +589,7 @@ dependencies, and raw dataset files. The lockfile alone does not pin the data.
 | `src/emotion_detection/cli.py`, `src/emotion_detection/__main__.py` | Console and module entry points |
 | `src/emotion_detection/reference_baselines/` | Modular transformer reference baselines |
 | `tests/` | Automated tests and small synthetic fixtures |
+| [`tools/track-a-annotator/`](tools/track-a-annotator/) | Standalone Go terminal app for English Track A annotation |
 | `data/raw/`, `data/processed/` | Original and prepared datasets |
 | `output/analysis/`, `output/runs/` | Generated analyses and experiment artifacts |
 | `reports/` | LaTeX report sources and references |

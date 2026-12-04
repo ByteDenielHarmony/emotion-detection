@@ -1,0 +1,238 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+func TestPracticeAndLiveResume(t *testing.T) {
+	dir := t.TempDir()
+	pack := testPack(t, dir)
+	input := subset{
+		digest:  "pilot-digest",
+		samples: []sample{{"100", "First live summary"}, {"101", "Second live summary"}},
+	}
+	launch := func(input subset) *app {
+		t.Helper()
+		m, err := newApp(dir, "webis_tldr_pilot", input, pack)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	m := launch(input)
+	if m.screen != nameScreen {
+		t.Fatal("first launch did not prompt for a name")
+	}
+	m.nameInput.SetValue("Alex")
+	press(m, tea.KeyEnter)
+	if m.screen != practiceScreen {
+		t.Fatal("live annotation was unlocked before practice")
+	}
+
+	press(m, '1', 'e')
+	if m.screen != exampleScreen || !strings.Contains(m.body.GetContent(), "Gold labels:") {
+		t.Fatal("worked example did not show gold labels")
+	}
+	press(m, tea.KeyRight, tea.KeyEscape)
+	if m.screen != practiceScreen || m.answer != 1 {
+		t.Fatal("opening worked examples changed the practice draft")
+	}
+	press(m, tea.KeyEnter) // First item requires both anger and joy.
+	if m.screen != practiceScreen || !strings.Contains(m.body.GetContent(), "Practice text 02") ||
+		strings.Contains(m.body.GetContent(), "Gold labels:") {
+		t.Fatal("incorrect answer did not advance without giving feedback")
+	}
+	m = launch(input)
+	if m.profile.Name != "Alex" || len(m.practice.Answers) != 1 || m.screen != practiceScreen {
+		t.Fatal("annotator or round position was lost after restart")
+	}
+	for _, id := range pack.practiceIDs[1:] {
+		answer(m, pack.practice[id].gold)
+	}
+	review := m.body.GetContent()
+	if m.screen != reviewScreen || !strings.Contains(review, "34 correct this round. 1 to retry.") ||
+		!strings.Contains(review, "Gold labels:") || strings.Contains(review, "Practice text 01") {
+		t.Fatal("review did not reveal only correct answers")
+	}
+	press(m, tea.KeyEnter)
+	if m.screen != practiceScreen || len(m.practice.Pending) != 1 ||
+		m.practice.Pending[0] != pack.practiceIDs[0] {
+		t.Fatal("retry round contains the wrong practice items")
+	}
+	press(m, '1', '3', tea.KeyEnter)
+	if m.screen != reviewScreen || !strings.Contains(m.body.GetContent(), "Gold labels: anger, joy") {
+		t.Fatal("the full multi-label answer was not accepted")
+	}
+	press(m, tea.KeyEnter)
+	m = launch(input)
+	if m.screen != readyScreen {
+		t.Fatal("practice completion did not survive restart")
+	}
+	press(m, tea.KeyEnter)
+	if m.screen != liveScreen {
+		t.Fatalf("live did not open: %s", m.notice)
+	}
+	order := slices.Clone(m.live.order)
+	press(m, tea.KeyEnter)
+	if len(m.live.rows) != 0 || !strings.Contains(m.notice, "press 0") {
+		t.Fatal("an unset answer was accepted as an all-negative answer")
+	}
+	press(m, '1', '3', 'r', tea.KeyEnter)
+	csv, err := os.ReadFile(m.live.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "id,anger,fear,joy,sadness,surprise,needs_review\n" + order[0].id + ",1,0,1,0,0,1\n"
+	if string(csv) != want {
+		t.Fatalf("live CSV = %q, want %q", csv, want)
+	}
+	if err := m.logTiming(); err != nil {
+		t.Fatal(err)
+	}
+	m = launch(input)
+	press(m, tea.KeyEnter)
+	if !slices.Equal(m.live.order, order) || len(m.live.rows) != 1 ||
+		m.body.GetContent() != order[1].text {
+		t.Fatal("live order or position was lost after restart")
+	}
+	press(m, '0', tea.KeyEnter)
+	if m.screen != doneScreen {
+		t.Fatalf("live did not complete: %s", m.notice)
+	}
+	if err := m.logTiming(); err != nil {
+		t.Fatal(err)
+	}
+	csv, err = os.ReadFile(m.live.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want += order[1].id + ",0,0,0,0,0,0\n"
+	if string(csv) != want {
+		t.Fatalf("final live CSV = %q, want %q", csv, want)
+	}
+	timing, err := readSavedCSV(m.live.timingPath, timingHeader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(timing) != 2 || timing[0][3] != "1" || timing[1][3] != "1" {
+		t.Fatalf("timing rows = %v, want two sessions with one submission each", timing)
+	}
+
+	input.digest = "edited"
+	m = launch(input)
+	press(m, tea.KeyEnter)
+	if m.screen != readyScreen || !strings.Contains(m.notice, "differs from the saved session") {
+		t.Fatal("edited input was allowed to resume the old session")
+	}
+}
+
+func TestFailedLiveSaveKeepsDraftAndPosition(t *testing.T) {
+	dir := t.TempDir()
+	pack := testPack(t, dir)
+	input := subset{digest: "pilot-digest", samples: []sample{{"1", "Test summary"}}}
+	if err := writeJSON(filepath.Join(dir, "profile.json"), profile{Name: "Alex"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeJSON(filepath.Join(dir, "practice-"+pack.digest+".json"), practiceState{
+		Pending: []string{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m, err := newApp(dir, "pilot", input, pack)
+	if err != nil {
+		t.Fatal(err)
+	}
+	press(m, tea.KeyEnter)
+	if m.screen != liveScreen {
+		t.Fatalf("live did not open: %s", m.notice)
+	}
+	// A directory at the destination forces the final file replacement to fail.
+	if err := os.Mkdir(m.live.path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	press(m, '1', '2', 'r', tea.KeyEnter)
+	if m.screen != liveScreen || len(m.live.rows) != 0 || m.answer != 3 || !m.needsReview ||
+		!strings.Contains(m.notice, "Could not save your answer") {
+		t.Fatal("failed save advanced the session or discarded the draft")
+	}
+	if err := os.Remove(m.live.path); err != nil {
+		t.Fatal(err)
+	}
+	press(m, tea.KeyEnter)
+	if m.screen != doneScreen || len(m.live.rows) != 1 {
+		t.Fatalf("retry did not save exactly one answer: %s", m.notice)
+	}
+}
+
+func TestSubsetInput(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "pilot.csv")
+	data := "\ufeffmetadata,text,id\r\nhidden,\"First line,\r\nsecond line\",one\r\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	input, err := loadSubset(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []sample{{"one", "First line,\nsecond line"}}
+	if !slices.Equal(input.samples, want) {
+		t.Fatalf("subset = %v, want %v", input.samples, want)
+	}
+	data += "hidden,Other text,one\r\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadSubset(path); err == nil || !strings.Contains(err.Error(), "duplicate ID") {
+		t.Fatalf("expected duplicate ID error, got %v", err)
+	}
+}
+
+func testPack(t *testing.T, dir string) trainingPack {
+	t.Helper()
+	path := filepath.Join(dir, "training.csv")
+	header := []string{"kind", "id", "text", "anger", "fear", "joy", "sadness", "surprise", "explanation"}
+	choices := []labels{5, 0, 2, 8, 16, 1, 4}
+	var rows [][]string
+	for i := 1; i <= 50; i++ {
+		kind := "practice"
+		if i > 35 {
+			kind = "example"
+		}
+		row := []string{kind, fmt.Sprint(i), fmt.Sprintf("Practice text %02d", i)}
+		row = append(row, choices[(i-1)%len(choices)].columns()...)
+		rows = append(rows, append(row, fmt.Sprintf("Explanation %02d", i)))
+	}
+	if err := writeCSV(path, header, rows); err != nil {
+		t.Fatal(err)
+	}
+	pack, err := loadPack(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pack
+}
+
+func press(m *app, keys ...rune) {
+	for _, key := range keys {
+		m.Update(tea.KeyPressMsg{Code: key})
+	}
+}
+
+func answer(m *app, labels labels) {
+	if labels == 0 {
+		press(m, '0')
+	}
+	for i := range emotions {
+		if labels.has(i) {
+			press(m, '1'+rune(i))
+		}
+	}
+	press(m, tea.KeyEnter)
+}
