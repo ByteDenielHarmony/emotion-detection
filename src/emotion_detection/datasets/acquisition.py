@@ -1,4 +1,4 @@
-"""Language/format-aware acquisition for independent reference datasets.
+"""Verified acquisition for reference datasets and supplemental raw files.
 
 Uses the same verified-temporary-download/manual-fallback approach as the legacy
 joint pipeline, which remains untouched. This module has no model dependency.
@@ -11,6 +11,7 @@ import ssl
 import sys
 import tempfile
 import time
+from dataclasses import dataclass
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -24,6 +25,19 @@ from emotion_detection.datasets.sources import SourceSpec
 
 class AcquisitionError(Exception):
     """Expected acquisition failure suitable for a concise CLI message."""
+
+
+@dataclass(frozen=True)
+class RawSource:
+    """Pinned file verified by checksum without parsing its contents."""
+
+    label: str
+    release: str
+    repository: str
+    revision: str
+    url: str
+    relative_path: str
+    sha256: str
 
 
 def read_source(path: Path, source: SourceSpec) -> pd.DataFrame:
@@ -42,7 +56,7 @@ def read_source(path: Path, source: SourceSpec) -> pd.DataFrame:
     return pd.read_parquet(path)
 
 
-def verify_source(path: Path, source: SourceSpec) -> None:
+def verify_source(path: Path, source: SourceSpec | RawSource) -> None:
     try:
         if not path.is_file():
             raise AcquisitionError(
@@ -54,17 +68,20 @@ def verify_source(path: Path, source: SourceSpec) -> None:
             raise AcquisitionError(
                 f"Checksum mismatch for {source.label}: expected {source.sha256}; got {digest}"
             )
-        frame = read_source(path, source)
-        missing = {"id", "text", *source.label_names} - set(frame.columns)
-        if missing:
-            raise AcquisitionError(
-                f"Missing required columns in {path}: {sorted(missing)}"
-            )
+        if isinstance(source, SourceSpec):
+            frame = read_source(path, source)
+            missing = {"id", "text", *source.label_names} - set(frame.columns)
+            if missing:
+                raise AcquisitionError(
+                    f"Missing required columns in {path}: {sorted(missing)}"
+                )
     except (OSError, ValueError, pyarrow.ArrowException) as error:
         raise AcquisitionError(f"Cannot read {path}: {error}") from error
 
 
-def download_source(source: SourceSpec, destination: Path, *, attempts=3, timeout=30):
+def download_source(
+    source: SourceSpec | RawSource, destination: Path, *, attempts=3, timeout=30
+):
     if destination.exists() or destination.is_symlink():
         verify_source(destination, source)
         return
@@ -150,7 +167,8 @@ def acquire_sources(sources, root: Path, *, interactive=None):
         raise ValueError("Do not mix source releases")
     root = Path(root).resolve()
     interactive = sys.stdin.isatty() if interactive is None else interactive
-    validate_layout(sources, root)
+    reference_sources = tuple(s for s in sources if isinstance(s, SourceSpec))
+    validate_layout(reference_sources, root)
     pending = []
     for source in sources:
         path = root / source.relative_path
@@ -192,4 +210,4 @@ def acquire_sources(sources, root: Path, *, interactive=None):
             except AcquisitionError as error:
                 remaining.append((source, str(error)))
         pending = remaining
-    validate_layout(sources, root)
+    validate_layout(reference_sources, root)

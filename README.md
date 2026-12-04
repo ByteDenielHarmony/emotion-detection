@@ -123,6 +123,26 @@ This reports package versions, CUDA availability, GPU memory, and BF16 support.
 Requesting unavailable CUDA is an error; `--device auto` allows CPU fallback.
 Training also checks the requested device, so running `doctor` first is optional.
 
+### Download raw datasets
+
+```bash
+# Download and verify all three datasets in one run.
+uv run --locked emotion data download --non-interactive
+
+# Download just one: semeval, goemotions, or webis.
+uv run --locked emotion data download --dataset goemotions --non-interactive
+```
+
+The command saves versioned files under `data/raw/` and verifies pinned SHA-256
+checksums. Valid local files are reused; invalid files are reported without
+being overwritten. It downloads the SemEval sources for English reference
+A/B/C, the official GoEmotions TSVs and per-annotator CSVs, and the 3.1 GB
+Webis-TLDR-17 ZIP from Zenodo.
+
+The command keeps the Webis archive intact and the published GoEmotions splits
+as supplied. Project-specific splitting and preparation for GoEmotions and
+Webis are future work. Use the existing commands below to prepare SemEval data.
+
 ### Prepare and check data
 
 ```bash

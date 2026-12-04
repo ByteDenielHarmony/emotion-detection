@@ -1,6 +1,7 @@
 """CLI and readiness tests use synthetic files and never download model weights."""
 
 import hashlib
+import io
 import json
 import subprocess
 import sys
@@ -72,6 +73,7 @@ def snapshot(root):
         [],
         ["data"],
         ["data", "languages"],
+        ["data", "download"],
         ["data", "prepare"],
         ["train", "reference"],
         ["report"],
@@ -113,6 +115,83 @@ def test_module_entry_point_from_outside_repository(tmp_path):
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.startswith("emotion ")
+
+
+def test_download_all_acquires_raw_files_and_reuses_them(tmp_path, monkeypatch, capsys):
+    from emotion_detection.datasets import acquisition, download
+
+    responses = {}
+
+    def reference_sources(sources):
+        pinned = []
+        for source in sources:
+            columns = ("id", "text", *source.label_names)
+            payload = (",".join(columns) + "\n").encode()
+            responses[source.url] = payload
+            pinned.append(replace(source, sha256=hashlib.sha256(payload).hexdigest()))
+        return tuple(pinned)
+
+    def raw_sources(sources):
+        pinned = []
+        for source in sources:
+            payload = f"synthetic contents of {source.relative_path}".encode()
+            responses[source.url] = payload
+            pinned.append(replace(source, sha256=hashlib.sha256(payload).hexdigest()))
+        return tuple(pinned)
+
+    track_a = reference_sources(download.get_reference_sources("a", "eng"))
+    track_b = reference_sources(download.get_reference_sources("b", "eng"))
+    track_c = reference_sources(download.get_crosslingual_sources("eng"))
+    monkeypatch.setattr(
+        download, "get_reference_sources", lambda track, _: {"a": track_a, "b": track_b}[track]
+    )
+    monkeypatch.setattr(download, "get_crosslingual_sources", lambda _: track_c)
+    goemotions_tsv = raw_sources(download._GOEMOTIONS_TSV_SOURCES)
+    goemotions_annotations = raw_sources(download._GOEMOTIONS_ANNOTATION_SOURCES)
+    (webis,) = raw_sources((download._WEBIS_SOURCE,))
+    monkeypatch.setattr(download, "_GOEMOTIONS_TSV_SOURCES", goemotions_tsv)
+    monkeypatch.setattr(download, "_GOEMOTIONS_ANNOTATION_SOURCES", goemotions_annotations)
+    monkeypatch.setattr(download, "_WEBIS_SOURCE", webis)
+    monkeypatch.setattr(
+        acquisition, "urlopen", lambda request, **_: io.BytesIO(responses[request.full_url])
+    )
+
+    command = ["data", "download", "--project-root", str(tmp_path), "--non-interactive"]
+    assert main(command) == 0
+    raw = Path("data/raw")
+    reference = raw / "reference_baselines" / download.DEFAULT_RELEASE
+    goemotions = raw / "goemotions" / goemotions_tsv[0].release
+    webis_archive = raw / "webis-tldr-17" / webis.release / webis.relative_path
+    expected = {
+        reference / source.relative_path: responses[source.url]
+        for source in track_a + track_b
+    }
+    expected.update(
+        {
+            reference / "crosslingual" / source.relative_path: responses[source.url]
+            for source in track_c
+        }
+    )
+    expected.update(
+        {
+            goemotions / source.relative_path: responses[source.url]
+            for source in goemotions_tsv + goemotions_annotations
+        }
+    )
+    expected[webis_archive] = responses[webis.url]
+    assert snapshot(tmp_path) == expected
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Existing raw files must not be downloaded again")
+
+    monkeypatch.setattr(acquisition, "urlopen", forbidden)
+    assert main(command) == 0
+    assert snapshot(tmp_path) == expected
+
+    (tmp_path / webis_archive).write_bytes(b"invalid existing archive")
+    assert main([*command, "--dataset", "webis"]) == 2
+    assert "Checksum mismatch" in capsys.readouterr().err
+    assert (tmp_path / webis_archive).read_bytes() == b"invalid existing archive"
 
 
 def test_prepare_and_check_commands(local_reference, capsys):
