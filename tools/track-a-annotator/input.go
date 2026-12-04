@@ -32,15 +32,20 @@ func (l labels) columns() []string {
 
 func (l labels) description() string {
 	var selected []string
-	for i, emotion := range emotions {
+	for i := range emotions {
 		if l.has(i) {
-			selected = append(selected, emotion)
+			selected = append(selected, emotionName(i))
 		}
 	}
 	if len(selected) == 0 {
 		return "No target emotion"
 	}
 	return strings.Join(selected, ", ")
+}
+
+func emotionName(index int) string {
+	name := emotions[index]
+	return strings.ToUpper(name[:1]) + name[1:]
 }
 
 func binary(value bool) string {

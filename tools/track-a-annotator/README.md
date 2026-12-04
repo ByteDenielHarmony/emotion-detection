@@ -43,20 +43,26 @@ into live annotation.
 
 ## Annotating
 
-- Press **1–5** to toggle any combination of emotions, or **0** for no target
-  emotion. Press **Enter** to submit. Use **↑/↓** or **Page Up/Page Down** to
-  scroll long text.
-- During practice, press **e** to open the worked examples, **←/→** to browse
-  them, and **e** or **Esc** to return to the same draft. After each practice round, the
-  app shows gold labels and explanations for the correct answers. Missed items
-  return in the next round. Once all 35 are correct, confirm the final review
-  to save completion. If you launched with a live subset, press Enter at the
-  ready screen to start live annotation. There is no separate qualification.
-- During live annotation, press **r** to mark a summary as needing review
-  alongside your best-effort labels. With no emotion selected, use **0** to
-  confirm the all-zero label combination before submitting.
-- Press **q** or **Ctrl+C** to quit. Submitted answers survive restarts;
-  unsubmitted selections do not.
+The interface uses side-by-side panes in wide terminals and stacks them in
+narrower windows. The minimum terminal size is **36 columns × 14 rows**.
+
+- Use the **arrow keys** to move between controls and **Space** to toggle the
+  focused checkbox. Select any combination of the five emotions, or explicitly
+  choose **No target emotion**. **Enter** submits from either pane. Progress
+  advances only after the submission is saved.
+- **Tab** or **Shift+Tab** switches panes. In the reading pane, **↑/↓** scrolls
+  and **Home/End** jumps to the beginning or end. **Page Up/Page Down** scrolls
+  the text from either pane.
+- During practice, **e** opens all 15 worked examples in a scrollable document;
+  **e** or **Esc** restores the previous view, including its reading position
+  and any draft. After each round the app shows gold labels and explanations
+  for correct answers. Missed items return in the next round. Confirm the
+  final review to save completion. If you supplied a live subset, press
+  **Enter** at the ready screen to start or resume live annotation.
+- In live annotation, toggle **Needs review** independently of your
+  best-effort labels. The flag alone does not count as an answer.
+- **q** or **Ctrl+C** quits. Submitted answers survive restarts; unsubmitted
+  selections do not. In the name field, **q** is ordinary text.
 
 ## Local results
 
