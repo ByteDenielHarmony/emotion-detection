@@ -69,6 +69,7 @@ _WEBIS_SOURCE = RawSource(
     url="https://zenodo.org/records/1043504/files/corpus-webis-tldr-17.zip?download=1",
     relative_path="corpus-webis-tldr-17.zip",
     sha256="c1a0f8c4374c7314d3c9ec50dd505303c536062d87037d4dca7035b89b36938a",
+    resume_size=3_141_854_161,
 )
 
 

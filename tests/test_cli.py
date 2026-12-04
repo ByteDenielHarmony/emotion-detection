@@ -136,7 +136,15 @@ def test_download_all_acquires_raw_files_and_reuses_them(tmp_path, monkeypatch, 
         for source in sources:
             payload = f"synthetic contents of {source.relative_path}".encode()
             responses[source.url] = payload
-            pinned.append(replace(source, sha256=hashlib.sha256(payload).hexdigest()))
+            pinned.append(
+                replace(
+                    source,
+                    sha256=hashlib.sha256(payload).hexdigest(),
+                    resume_size=(
+                        len(payload) if source.resume_size is not None else None
+                    ),
+                )
+            )
         return tuple(pinned)
 
     track_a = reference_sources(download.get_reference_sources("a", "eng"))
@@ -152,9 +160,13 @@ def test_download_all_acquires_raw_files_and_reuses_them(tmp_path, monkeypatch, 
     monkeypatch.setattr(download, "_GOEMOTIONS_TSV_SOURCES", goemotions_tsv)
     monkeypatch.setattr(download, "_GOEMOTIONS_ANNOTATION_SOURCES", goemotions_annotations)
     monkeypatch.setattr(download, "_WEBIS_SOURCE", webis)
-    monkeypatch.setattr(
-        acquisition, "urlopen", lambda request, **_: io.BytesIO(responses[request.full_url])
-    )
+    def fetch(request, **_):
+        response = io.BytesIO(responses[request.full_url])
+        response.status = 200
+        response.headers = {}
+        return response
+
+    monkeypatch.setattr(acquisition, "urlopen", fetch)
 
     command = ["data", "download", "--project-root", str(tmp_path), "--non-interactive"]
     assert main(command) == 0
@@ -179,6 +191,7 @@ def test_download_all_acquires_raw_files_and_reuses_them(tmp_path, monkeypatch, 
         }
     )
     expected[webis_archive] = responses[webis.url]
+    expected[webis_archive.with_name(f"{webis_archive.name}.part.lock")] = b""
     assert snapshot(tmp_path) == expected
 
     def forbidden(*args, **kwargs):
