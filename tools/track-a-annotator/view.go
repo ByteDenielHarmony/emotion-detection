@@ -249,9 +249,10 @@ func (m *app) header() []string {
 	}
 	if m.screen == reviewScreen {
 		pending := len(m.retry.Pending)
-		accuracy := float64(m.correctCount) * 100 / float64(m.correctCount+pending)
+		correct := len(m.feedback) - pending
+		accuracy := float64(correct) * 100 / float64(len(m.feedback))
 		lines = append(lines, hintRows(m.width,
-			success.Render(fmt.Sprintf("Correct: %d", m.correctCount)),
+			success.Render(fmt.Sprintf("Correct: %d", correct)),
 			warning.Render(fmt.Sprintf("To retry: %d", pending)),
 			fmt.Sprintf("Round accuracy: %.0f%%", accuracy),
 		)...)
@@ -299,12 +300,18 @@ func (m *app) footer(scrollCompletion bool) []string {
 		if !m.retry.complete() {
 			action = fmt.Sprintf("Begin retry round (%s)", practiceItemCount(len(m.retry.Pending)))
 		}
+		filter := "Show all"
+		compactFilter := "All"
+		if m.reviewAll {
+			filter, compactFilter = "Show missed only", "Missed"
+		}
 		if width < 60 {
-			return []string{hint("Enter", action), hint("Up/Dn", "Scroll") + "  " + hint("PgUp/Dn", "Page"),
+			return []string{hint("Enter", action),
+				hint("Up/Dn", "Scroll") + "  " + hint("PgUp/Dn", "Page") + "  " + hint("f", compactFilter),
 				hint("Home/End", "Jump") + "  " + hint("e", "Examples") + "  " + quit}
 		}
 		hints = []string{hint("Enter", action), hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"),
-			hint("Home/End", "Jump"), hint("e", "Worked examples")}
+			hint("Home/End", "Jump"), hint("f", filter), hint("e", "Worked examples")}
 	case exampleScreen:
 		hints = []string{hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"),
 			hint("Home/End", "Jump"), hint("e/Esc", "Back to practice")}
@@ -369,10 +376,14 @@ func (m *app) document(doc *scrollArea, width, height int) []string {
 	return lines
 }
 
-func (m *app) feedbackEntry(heading string, item trainingItem) string {
+func (m *app) entryHeading(heading string) string {
 	rule := muted.Render(strings.Repeat(m.glyphs.horizontal, 2))
-	return fmt.Sprintf("%s %s %s\n\n%s\n\n%s %s\n\n%s\n%s",
-		rule, bold.Render(heading), rule, displayText(item.text), bold.Render("Gold labels:"),
+	return rule + " " + bold.Render(heading) + " " + rule
+}
+
+func (m *app) feedbackEntry(heading string, item trainingItem) string {
+	return fmt.Sprintf("%s\n\n%s\n\n%s %s\n\n%s\n%s",
+		m.entryHeading(heading), displayText(item.text), bold.Render("Gold labels:"),
 		item.gold.description(), bold.Render("Explanation"), displayText(item.explanation))
 }
 
@@ -384,18 +395,22 @@ func (m *app) examplesDocument() string {
 	return strings.Join(entries, "\n\n")
 }
 
-func (m *app) reviewDocument(correct []practiceFeedback) string {
-	if len(correct) == 0 {
-		n := len(m.retry.Pending)
-		retry := fmt.Sprintf("All %s will be included in the retry round.", practiceItemCount(n))
-		if n == 1 {
-			retry = "This item will be included in the retry round."
-		}
-		return "No feedback is available for this round.\n\n" + retry
+func (m *app) reviewDocument() string {
+	if !m.reviewAll && m.retry.complete() {
+		return "No missed items in this round."
 	}
-	entries := []string{muted.Render("CORRECTLY ANSWERED ITEMS")}
-	for _, feedback := range correct {
-		entries = append(entries, m.feedbackEntry(fmt.Sprintf("Item %02d", feedback.position), feedback.item))
+	title := "MISSED ITEMS"
+	if m.reviewAll {
+		title = "ALL ITEMS"
+	}
+	entries := []string{muted.Render(title)}
+	for _, feedback := range m.feedback {
+		heading := fmt.Sprintf("Item %02d", feedback.position)
+		if !feedback.correct {
+			entries = append(entries, m.entryHeading(heading+" - To retry")+"\n\n"+displayText(feedback.item.text))
+		} else if m.reviewAll {
+			entries = append(entries, m.feedbackEntry(heading+" - Correct", feedback.item))
+		}
 	}
 	return strings.Join(entries, "\n\n")
 }

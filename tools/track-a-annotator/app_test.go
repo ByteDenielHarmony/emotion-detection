@@ -61,14 +61,26 @@ func TestPracticeAndLiveResume(t *testing.T) {
 	review := ansi.Strip(m.View().Content)
 	if m.screen != reviewScreen || !strings.Contains(review, "Correct: 34") ||
 		!strings.Contains(review, "To retry: 1") || !strings.Contains(review, "Round accuracy: 97%") ||
-		!strings.Contains(m.body.content, "Gold labels:") || strings.Contains(m.body.content, "Practice text 01") {
-		t.Fatal("review did not reveal only correct answers")
+		!strings.Contains(m.body.content, "Practice text 01") || strings.Contains(m.body.content, "Practice text 02") ||
+		strings.Contains(m.body.content, "Gold labels:") || strings.Contains(m.body.content, "Explanation 01") {
+		t.Fatal("default review did not show only missed texts without answers")
+	}
+	press(m, 'f')
+	missed, _, found := strings.Cut(ansi.Strip(m.body.content), "Item 02")
+	if !found || !strings.Contains(missed, "Practice text 01") || strings.Contains(missed, "Gold labels:") ||
+		!strings.Contains(m.body.content, "Practice text 02") || !strings.Contains(m.body.content, "Explanation 02") ||
+		strings.Contains(m.body.content, "Explanation 01") {
+		t.Fatal("all-items review did not preserve order or limit detailed feedback to correct answers")
 	}
 	press(m, tea.KeyEnd)
 	reviewTop := m.body.top
 	press(m, 'e', tea.KeyHome, tea.KeyEscape)
-	if m.body.top != reviewTop {
-		t.Fatal("worked examples changed the review position")
+	if m.body.top != reviewTop || !m.reviewAll {
+		t.Fatal("worked examples changed the review position or filter")
+	}
+	press(m, 'f')
+	if strings.Contains(m.body.content, "Practice text 02") || !strings.Contains(m.body.content, "Practice text 01") {
+		t.Fatal("toggling back did not restore the missed-only list")
 	}
 	press(m, tea.KeyEnter)
 	if m.screen != practiceScreen || len(m.practice.Pending) != 1 ||
@@ -80,8 +92,12 @@ func TestPracticeAndLiveResume(t *testing.T) {
 		t.Fatal("round number was lost after restart")
 	}
 	answer(m, 5)
-	if m.screen != reviewScreen || !strings.Contains(ansi.Strip(m.body.content), "Gold labels: Anger, Joy") {
+	if m.screen != reviewScreen || m.reviewAll || !strings.Contains(m.body.content, "No missed items") {
 		t.Fatal("the full multi-label answer was not accepted")
+	}
+	press(m, 'f')
+	if !strings.Contains(ansi.Strip(m.body.content), "Gold labels: Anger, Joy") {
+		t.Fatal("the all-items view did not show feedback after a correct retry")
 	}
 	press(m, tea.KeyEnter)
 	m = launch(input)

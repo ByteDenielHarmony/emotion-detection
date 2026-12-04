@@ -45,7 +45,8 @@ type app struct {
 	controls       annotationControls
 	controlColumns int
 	retry          practiceState
-	correctCount   int
+	feedback       []practiceFeedback
+	reviewAll      bool
 	notice         uiNotice
 	nameInput      textinput.Model
 	body           scrollArea
@@ -164,7 +165,14 @@ func (m *app) handleKey(key string) bool {
 		return false
 	case practiceScreen, liveScreen:
 		m.annotationKey(key)
-	case reviewScreen, doneScreen:
+	case reviewScreen:
+		if key == "f" {
+			m.reviewAll = !m.reviewAll
+			m.body.setContent(m.reviewDocument())
+		} else {
+			m.body.scroll(key)
+		}
+	case doneScreen:
 		m.body.scroll(key)
 	}
 	return true
@@ -262,9 +270,9 @@ func (m *app) show(next screen) {
 		m.controls = annotationControls{}
 		m.body.setContent(displayText(m.pack.practice[id].text))
 	case reviewScreen:
-		correct, retry := m.practice.review(m.pack)
-		m.correctCount, m.retry = len(correct), retry
-		m.body.setContent(m.reviewDocument(correct))
+		m.feedback, m.retry = m.practice.review(m.pack)
+		m.reviewAll = false
+		m.body.setContent(m.reviewDocument())
 	case liveScreen:
 		m.controls = annotationControls{}
 		m.body.setContent(displayText(m.live.order[len(m.live.rows)].text))

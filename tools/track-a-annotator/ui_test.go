@@ -119,6 +119,11 @@ func TestScreensFitSupportedTerminalSizes(t *testing.T) {
 			for _, height := range []int{14, 15, 16, 17, 18, 22, 32} {
 				resize(m, width, height)
 				assertFrameSize(t, m)
+				if current == reviewScreen {
+					press(m, 'f')
+					assertFrameSize(t, m)
+					press(m, 'f')
+				}
 				if current == practiceScreen || current == liveScreen {
 					frame := ansi.Strip(m.View().Content)
 					for _, label := range []string{"Anger", "Fear", "Joy", "Sadness", "Surprise", "No target emotion", "Enter"} {
@@ -145,7 +150,7 @@ func TestScreensFitSupportedTerminalSizes(t *testing.T) {
 	}
 }
 
-func TestReviewEmptyStateAndCompletionPathScroll(t *testing.T) {
+func TestAllMissedReviewAndCompletionPathScroll(t *testing.T) {
 	dir := t.TempDir()
 	pack := testPack(t, dir)
 	m, err := newApp(dir, pack, nil)
@@ -158,13 +163,16 @@ func TestReviewEmptyStateAndCompletionPathScroll(t *testing.T) {
 	m.showPractice()
 	resize(m, 36, 14)
 	screenText := ansi.Strip(m.View().Content)
-	for _, part := range []string{"Correct: 0", "To retry: 35", "Round accuracy: 0%", "No feedback is available"} {
+	for _, part := range []string{"Correct: 0", "To retry: 35", "Round accuracy: 0%", "MISSED ITEMS"} {
 		if !strings.Contains(screenText, part) {
-			t.Fatalf("empty review lacks %q:\n%s", part, screenText)
+			t.Fatalf("all-missed review lacks %q:\n%s", part, screenText)
 		}
 	}
-	if strings.Contains(m.body.content, "Gold labels:") {
-		t.Fatal("the empty review leaked an answer key")
+	for range 2 {
+		if !strings.Contains(m.body.content, "Practice text 35") || strings.Contains(m.body.content, "Gold labels:") {
+			t.Fatal("all-missed round did not show the texts without an answer key")
+		}
+		press(m, 'f')
 	}
 	m.live = &liveSession{
 		path:  "/annotation/" + strings.Repeat("my directory/", 30) + "the-final-file.csv",
