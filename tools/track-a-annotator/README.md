@@ -6,12 +6,21 @@ sadness, and surprise. Build or run it with **Go 1.26 or newer**.
 From `tools/track-a-annotator/`:
 
 ```text
+go run . --practice-only --training-pack /path/to/training.csv
+```
+
+Practice-only mode needs only the training pack. It stops at practice completion,
+without starting a live session. To start or resume live annotation, supply the
+live subset CSV instead of `--practice-only`:
+
+```text
 go run . --training-pack /path/to/training.csv /path/to/webis_tldr_pilot.csv
 ```
 
 The app asks for your name the first time and remembers it. Annotators sharing
-an OS account should each pass a different `--state-dir DIR` before the subset
-path. Run the same command to resume.
+an OS account should each pass a different `--state-dir DIR`. Use the same
+training pack and state directory in both modes to carry practice progress
+into live annotation.
 
 ## Input files
 
@@ -40,8 +49,9 @@ path. Run the same command to resume.
 - During practice, press **e** to open the worked examples, **←/→** to browse
   them, and **e** or **Esc** to return to the same draft. After each practice round, the
   app shows gold labels and explanations for the correct answers. Missed items
-  return in the next round. Once all 35 are correct, press Enter to start live
-  annotation. There is no separate qualification.
+  return in the next round. Once all 35 are correct, confirm the final review
+  to save completion. If you launched with a live subset, press Enter at the
+  ready screen to start live annotation. There is no separate qualification.
 - During live annotation, press **r** to mark a summary as needing review
   alongside your best-effort labels. With no emotion selected, use **0** to
   confirm the all-zero label combination before submitting.

@@ -19,16 +19,21 @@ const (
 	practiceScreen
 	reviewScreen
 	exampleScreen
+	practiceDoneScreen
 	readyScreen
 	liveScreen
 	doneScreen
 )
 
+type liveBatch struct {
+	name  string
+	input subset
+}
+
 type app struct {
 	stateDir     string
 	practicePath string
-	subsetName   string
-	subset       subset
+	batch        *liveBatch
 	pack         trainingPack
 	profile      profile
 	practice     practiceState
@@ -49,12 +54,11 @@ type app struct {
 	width, height int
 }
 
-func newApp(stateDir, subsetName string, input subset, pack trainingPack) (*app, error) {
+func newApp(stateDir string, pack trainingPack, batch *liveBatch) (*app, error) {
 	m := &app{
 		stateDir:     stateDir,
 		practicePath: filepath.Join(stateDir, "practice-"+pack.digest+".json"),
-		subsetName:   subsetName,
-		subset:       input,
+		batch:        batch,
 		pack:         pack,
 		width:        80,
 		height:       24,
@@ -179,7 +183,7 @@ func (m *app) confirm() {
 		m.nameInput.Blur()
 		m.showPractice()
 	case readyScreen:
-		session, err := loadLive(m.stateDir, m.subsetName, m.profile.Name, m.subset)
+		session, err := loadLive(m.stateDir, m.batch.name, m.profile.Name, m.batch.input)
 		if err != nil {
 			m.notice = fmt.Sprintf("Could not open live annotation: %v", err)
 			return
@@ -240,6 +244,8 @@ func (m *app) resetAnswer() {
 
 func (m *app) showPractice() {
 	switch {
+	case m.practice.complete() && m.batch == nil:
+		m.show(practiceDoneScreen)
 	case m.practice.complete():
 		m.show(readyScreen)
 	case m.practice.roundFinished():
@@ -255,7 +261,7 @@ func (m *app) show(next screen) {
 	var content string
 	switch next {
 	case nameScreen:
-		content = "Enter your name. It is saved locally and used to name your annotation CSV."
+		content = "Enter your name. It is saved locally."
 	case practiceScreen:
 		id := m.practice.Pending[len(m.practice.Answers)]
 		content = m.pack.practice[id].text
@@ -272,6 +278,8 @@ func (m *app) show(next screen) {
 		content = review.String()
 	case exampleScreen:
 		content = workedExample(m.pack.examples[m.example])
+	case practiceDoneScreen:
+		content = "All practice items are complete. Your progress is saved."
 	case readyScreen:
 		content = "Practice complete. Press Enter when you're ready to start or resume live annotation."
 	case liveScreen:
@@ -298,6 +306,8 @@ func (m *app) title() string {
 		return "Practice • Round review"
 	case exampleScreen:
 		return fmt.Sprintf("Worked example %d of %d", m.example+1, len(m.pack.examples))
+	case practiceDoneScreen:
+		return "Practice • Complete"
 	case readyScreen:
 		return "Live annotation • Ready"
 	case liveScreen:
@@ -332,7 +342,7 @@ func (m *app) footer() string {
 		steps = "←/→: browse   ↑/↓ or PgUp/PgDn: scroll   e/Esc: back   q: quit"
 	case readyScreen:
 		steps = "Enter: start or resume   q: quit"
-	case doneScreen:
+	case practiceDoneScreen, doneScreen:
 		steps = "q: quit"
 	}
 	if m.notice != "" {

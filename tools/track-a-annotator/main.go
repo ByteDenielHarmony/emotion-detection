@@ -22,9 +22,11 @@ func main() {
 func run(args []string) error {
 	flags := flag.NewFlagSet("track-a-annotator", flag.ContinueOnError)
 	packPath := flags.String("training-pack", "", "CSV of practice items and worked examples (required)")
+	practiceOnly := flags.Bool("practice-only", false, "run practice without a live subset CSV")
 	stateDir := flags.String("state-dir", "", "local directory for profile and results (default: OS user config directory)")
 	flags.Usage = func() {
 		fmt.Fprintln(flags.Output(), "Usage: track-a-annotator --training-pack PACK.csv [--state-dir DIR] SUBSET.csv")
+		fmt.Fprintln(flags.Output(), "       track-a-annotator --practice-only --training-pack PACK.csv [--state-dir DIR]")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -33,13 +35,27 @@ func run(args []string) error {
 		}
 		return err
 	}
-	if flags.NArg() != 1 || *packPath == "" {
-		return fmt.Errorf("specify --training-pack PACK.csv and one SUBSET.csv; see --help")
+	if *packPath == "" {
+		return fmt.Errorf("specify --training-pack PACK.csv; see --help")
 	}
-	subsetPath := flags.Arg(0)
-	input, err := loadSubset(subsetPath)
-	if err != nil {
-		return fmt.Errorf("subset %q: %w", subsetPath, err)
+	var batch *liveBatch
+	if *practiceOnly {
+		if flags.NArg() != 0 {
+			return fmt.Errorf("--practice-only does not take a SUBSET.csv argument; see --help")
+		}
+	} else {
+		if flags.NArg() != 1 {
+			return fmt.Errorf("specify one SUBSET.csv or use --practice-only; see --help")
+		}
+		subsetPath := flags.Arg(0)
+		input, err := loadSubset(subsetPath)
+		if err != nil {
+			return fmt.Errorf("subset %q: %w", subsetPath, err)
+		}
+		batch = &liveBatch{
+			name:  strings.TrimSuffix(filepath.Base(subsetPath), filepath.Ext(subsetPath)),
+			input: input,
+		}
 	}
 	pack, err := loadPack(*packPath)
 	if err != nil {
@@ -70,8 +86,7 @@ func run(args []string) error {
 	}
 	defer lock.Close()
 
-	subsetName := strings.TrimSuffix(filepath.Base(subsetPath), filepath.Ext(subsetPath))
-	model, err := newApp(dir, subsetName, input, pack)
+	model, err := newApp(dir, pack, batch)
 	if err != nil {
 		return err
 	}

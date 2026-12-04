@@ -20,7 +20,7 @@ func TestPracticeAndLiveResume(t *testing.T) {
 	}
 	launch := func(input subset) *app {
 		t.Helper()
-		m, err := newApp(dir, "webis_tldr_pilot", input, pack)
+		m, err := newApp(dir, pack, &liveBatch{name: "webis_tldr_pilot", input: input})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,6 +133,48 @@ func TestPracticeAndLiveResume(t *testing.T) {
 	}
 }
 
+func TestPracticeOnlyPreservesProgressForLiveMode(t *testing.T) {
+	dir := t.TempDir()
+	pack := testPack(t, dir)
+	launch := func(batch *liveBatch) *app {
+		t.Helper()
+		m, err := newApp(dir, pack, batch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return m
+	}
+	m := launch(nil)
+	m.nameInput.SetValue("Alex")
+	press(m, tea.KeyEnter)
+	for _, id := range pack.practiceIDs {
+		answer(m, pack.practice[id].gold)
+	}
+	if m.screen != reviewScreen {
+		t.Fatal("practice-only mode skipped the final review")
+	}
+	press(m, tea.KeyEnter, tea.KeyEnter)
+	if m.screen != practiceDoneScreen || m.live != nil {
+		t.Fatal("practice-only mode did not stop at practice completion")
+	}
+	if err := m.logTiming(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "annotations")); !os.IsNotExist(err) {
+		t.Fatalf("expected no live annotation artifacts; stat error = %v", err)
+	}
+	if got := launch(nil).screen; got != practiceDoneScreen {
+		t.Fatalf("practice-only restart opened screen %v instead of practice completion", got)
+	}
+	batch := &liveBatch{
+		name:  "pilot",
+		input: subset{digest: "pilot-digest", samples: []sample{{"1", "Test summary"}}},
+	}
+	if got := launch(batch).screen; got != readyScreen {
+		t.Fatalf("live launch did not recognize saved practice completion; screen = %v", got)
+	}
+}
+
 func TestFailedLiveSaveKeepsDraftAndPosition(t *testing.T) {
 	dir := t.TempDir()
 	pack := testPack(t, dir)
@@ -145,7 +187,7 @@ func TestFailedLiveSaveKeepsDraftAndPosition(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	m, err := newApp(dir, "pilot", input, pack)
+	m, err := newApp(dir, pack, &liveBatch{name: "pilot", input: input})
 	if err != nil {
 		t.Fatal(err)
 	}
