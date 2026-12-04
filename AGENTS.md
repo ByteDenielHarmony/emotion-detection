@@ -19,11 +19,21 @@
   a passing tiny-model test is not evidence of a pretrained-model benchmark run.
 - The argparse app supports `emotion` and `python -m emotion_detection`: `doctor`,
   `data languages`, `data prepare`, read-only reference `data check`,
-  `train reference` (A/B/C sequentially by default; `--track` selects one), and
-  read-only `report reference`. `report reference` only reads an existing suite's
-  epoch history, metadata, and saved development/test reports. It must not train,
-  load a model, download, or evaluate. Do not advertise evaluation/prediction
-  CLI commands until implemented.
+  `train reference` (A/B/C sequentially by default; `--track` selects one),
+  `train english` (registered English A/B models; `--track all` is A then B),
+  `evaluate english` (one-shot held-out scoring of a saved English run; never
+  overwrites existing test artifacts), `ensemble english` (development-only
+  probability averaging and threshold selection), `evaluate ensemble` (one-shot
+  held-out scoring of a saved ensemble run), `data prepare --dataset goemotions`
+  (English Track A training enrichment from reannotated GoEmotions; dev/test
+  unchanged), `train english --enrichment goemotions`, `train joint` / `evaluate
+  joint` (shared-encoder English presence+intensity ModernBERT on prepared
+  joint A+B data, with `--objective presence|intensity` single-head baselines;
+  separate from official reference A/B/C), `report joint` (development
+  joint-vs-separate comparison), and read-only `report reference`.
+  `report reference` only reads an existing suite's epoch history, metadata, and
+  saved development/test reports. It must not train, load a model, download, or
+  evaluate.
 - Track A reference manifests cover 28 languages (84 pinned source files). Use
   `available_reference_languages(track=...)` for discovery, not duplicated CLI
   lists or an assumed common language set across tracks. C discovery lists target
@@ -66,8 +76,22 @@
   existing scikit-learn components, and small interfaces over large hierarchies.
 - Keep help/version lightweight: do not import PyTorch/Transformers or acquire
   data/models while constructing the parser. Imports belong in command handlers.
-- CLI training orchestration lives in `experiments/reference.py`; dataset file
-  I/O remains in `datasets/`, not in classifiers or argument-parsing code.
+- CLI training orchestration for the reference baselines lives in
+  `experiments/reference.py`. English A/B experiment orchestration lives in
+  `experiments/english.py` and must stay separate from reference training.
+  Dataset file I/O remains in `datasets/`, not in classifiers or argument-parsing
+  code. Models register through `models/english.py` and receive already loaded data.
+  `modernbert` and `bilstm` are English Track A experiment models and must stay
+  separate from the XLM-RoBERTa reference baselines.
+- Joint A+B (`train joint` / `evaluate joint`) uses prepared
+  `data/processed/{train,dev,test}.parquet` via `load_prepared_joint_dataset`.
+  Presence and intensity labels stay independent; never fabricate presence from
+  intensity. Keep joint orchestration in `experiments/joint.py` and the model in
+  `models/joint_modernbert.py`, separate from English Track A and reference
+  baselines. `--objective joint|presence|intensity` shares the same frames and
+  recipe; defaults monitors are `joint_score`, `macro_f1`, and `pearson`.
+  `report joint` compares a joint run with separate presence and intensity runs
+  on development data (and reads existing test artifacts when present).
 - Training's default `--track all` means A/B/C for one selected language, not all
   languages. Preflight every requested manifest, protocol, and prepared dataset
   before loading any model. Never silently skip unsupported track/language pairs.

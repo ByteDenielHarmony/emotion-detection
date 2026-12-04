@@ -132,6 +132,9 @@ uv run --locked emotion data prepare --dataset reference --track a --language en
 uv run --locked emotion data prepare --dataset reference --track b --language eng --non-interactive
 uv run --locked emotion data prepare --dataset reference --track c --language eng --non-interactive
 uv run --locked emotion data check --dataset reference --track a --language eng
+
+# GoEmotions enrichment for English Track A training (requires prepared reference A)
+uv run --locked emotion data prepare --dataset goemotions --non-interactive
 ```
 
 Preparation delegates acquisition, verification, and persistence to the dataset
@@ -231,6 +234,142 @@ the selected epoch, frozen threshold, and test-data fingerprint. Development
 results in `metrics.json` and `validation_report.json` are not overwritten.
 Saved suites can be plotted with the read-only command below. Standalone
 evaluation and prediction commands are not implemented.
+
+### Train an English experiment
+
+`train english` fits one registered model on the prepared English reference
+splits. `--track all` runs Track A, then Track B. It does not train Track C.
+The model name must already be registered; an unknown name stops before data
+preparation and before any weights are loaded. English Track A experiment models
+currently include `modernbert` (`answerdotai/ModernBERT-base`) and `bilstm`
+(train-only vocabulary, bidirectional LSTM with attention pooling). Both reuse
+the Track A multilabel objective and development macro-F1 selection. Prefer
+`--track a`; Track B is rejected before data load for these models.
+
+```bash
+uv run --locked emotion train english --model modernbert --track a --epochs 10 --device cuda --skip-test
+uv run --locked emotion train english --model bilstm --track a --epochs 10 --device cuda --skip-test
+uv run --locked emotion train english --model modernbert --track a --device cuda
+
+# Same model with GoEmotions-enriched training (dev/test unchanged)
+uv run --locked emotion train english --model modernbert --track a \
+  --enrichment goemotions --epochs 10 --device cuda --skip-test \
+  --run-id modernbert-a-goemotions-dev
+```
+
+`data prepare --dataset goemotions` downloads the pinned GoEmotions train TSV,
+maps fine labels onto anger/fear/joy/sadness/surprise (Ekman-style; drops
+neutral/disgust), removes text leakage against prepared English A train/dev/test,
+and appends a deterministic subset to training only. Compare that run’s
+development macro-F1 with the unenriched ModernBERT run before any test score.
+
+Training reads the prepared English data and does not prepare it unless
+`--prepare-data` is set. `fit` receives the training and development frames.
+The best development epoch is kept: macro-F1 for A and mean Pearson for B.
+After that checkpoint is exported, the held-out test set is scored once.
+`--skip-test` leaves the test files unwritten. Existing run directories are
+not overwritten. A suite writes `output/runs/<run-id>/summary.json` plus `a/`
+and `b/` children. Each child contains `epoch_history.jsonl`,
+`validation_report.json`, `metrics.json`, `metadata.json`, `checkpoint/`, and,
+unless the test was skipped, `test_metrics.json`, `test_report.json`, and
+`test_predictions.csv`. Metadata records the seed, fit and test durations, and
+peak GPU memory when CUDA is available.
+
+### English Track A probability ensemble
+
+Average aligned per-emotion sigmoid probabilities from exported checkpoints.
+Thresholds are chosen on the development split only. BiLSTM is kept only when
+the three-model development macro-F1 strictly beats RoBERTa+ModernBERT.
+
+```bash
+# ModernBERT ± BiLSTM (no RoBERTa checkpoint required)
+uv run --locked emotion ensemble english \
+  --modernbert-run output/runs/modernbert-a-20261203-dev \
+  --bilstm-run output/runs/bilstm-a-20261203-dev \
+  --device auto \
+  --run-id ensemble-a-dev
+
+# Optional: include Stage 1 XLM-RoBERTa when its Track A checkpoint exists
+uv run --locked emotion ensemble english \
+  --xlm-roberta-checkpoint output/runs/<stage1-suite>/a/checkpoint \
+  --modernbert-run output/runs/modernbert-a-20261203-dev \
+  --bilstm-run output/runs/bilstm-a-20261203-dev \
+  --device auto \
+  --run-id ensemble-a-dev
+```
+
+BiLSTM is kept only when the with-BiLSTM development macro-F1 strictly improves
+on the without-BiLSTM baseline. Cached `{member}_dev.csv` tables can be supplied
+via `--probabilities-dir`.
+
+This writes development probabilities, predictions, threshold comparison,
+and an anger error-overlap report. It does not score the held-out test set.
+After inspecting development results:
+
+```bash
+uv run --locked emotion evaluate ensemble --run-dir output/runs/ensemble-a-dev --device auto
+```
+
+### Evaluate a saved English run
+
+After a `--skip-test` development run, score the exported checkpoint once:
+
+```bash
+uv run --locked emotion evaluate english \
+  --run-dir output/runs/<run-id> \
+  --device auto
+```
+
+This loads the saved `checkpoint/`, checks the development selection artifacts,
+loads the prepared English test split that matches the run fingerprint, and
+writes `test_metrics.json`, `test_report.json`, and `test_predictions.csv`.
+It does not train, does not change the selected checkpoint or threshold, and
+refuses to overwrite existing test files. Do not use the resulting test scores
+to retune the model.
+
+### Train joint English presence + intensity
+
+`train joint` fine-tunes ModernBERT on the prepared English joint A+B parquet
+splits. `--objective joint` (default) shares one encoder across a binary
+presence head and a 4-way intensity head. `--objective presence` or
+`intensity` trains a single head on the same frames for a fair separate-model
+baseline. Presence and intensity labels are never forced to agree. Default
+development monitors are `joint_score`, `macro_f1`, and `pearson` respectively.
+This path is separate from official reference Tracks A/B/C and from
+`train english`.
+
+```bash
+uv run --locked emotion train joint --epochs 10 --device auto --skip-test \
+  --run-id joint-modernbert-dev
+uv run --locked emotion train joint --objective presence --epochs 10 \
+  --device auto --skip-test --run-id joint-presence-modernbert-dev
+uv run --locked emotion train joint --objective intensity --epochs 10 \
+  --device auto --skip-test --run-id joint-intensity-modernbert-dev
+```
+
+After inspecting development results:
+
+```bash
+uv run --locked emotion evaluate joint \
+  --run-dir output/runs/joint-modernbert-dev \
+  --device auto
+```
+
+Compare joint vs separate models on the same development frames (and include
+existing test artifacts when all three runs already have them):
+
+```bash
+uv run --locked emotion report joint \
+  --joint-run output/runs/joint-modernbert-dev \
+  --presence-run output/runs/joint-presence-modernbert-dev \
+  --intensity-run output/runs/joint-intensity-modernbert-dev \
+  --device auto \
+  --run-id joint-vs-separate-dev
+```
+
+Training requires `data prepare --dataset joint` first. `--skip-test` leaves
+held-out artifacts unwritten; `evaluate joint` scores the exported checkpoint
+once and refuses to overwrite existing test files.
 
 ### Report a saved reference suite
 

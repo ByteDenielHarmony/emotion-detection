@@ -17,6 +17,7 @@ DEFAULT_MODEL_NAME = "FacebookAI/xlm-roberta-large"
 MODEL_REVISIONS = {
     DEFAULT_MODEL_NAME: "c23d21b0620b635a76227c604d44e43a9f0ee389",
     "FacebookAI/xlm-roberta-base": "e73636d4f797dec63c3081bb6ed5c7b0bb3f2089",
+    "answerdotai/ModernBERT-base": "8949b909ec900327062f0ebf497f51aef5e6f0c8",
 }
 
 
@@ -52,11 +53,14 @@ def load_sequence_classifier(
     seed=42,
     local_files_only=False,
     problem_type="multi_label_classification",
+    attn_implementation=None,
 ):
     """Initialize a model with explicit output metadata, independent of size.
 
     Future intensity heads can supply expanded output names and problem_type=None
     while providing their own objective, without changing checkpoint loading.
+    attn_implementation selects a portable attention kernel when the checkpoint
+    supports it; None leaves the Transformers default unchanged.
     """
     set_seed(seed)
     is_local = Path(model_name).is_dir()
@@ -75,12 +79,17 @@ def load_sequence_classifier(
         use_fast=True,
         local_files_only=local_files_only,
     )
+    load_kwargs = {
+        "config": config,
+        "revision": resolved_revision,
+        "local_files_only": local_files_only,
+        "ignore_mismatched_sizes": True,
+    }
+    if attn_implementation is not None:
+        load_kwargs["attn_implementation"] = attn_implementation
     model = AutoModelForSequenceClassification.from_pretrained(
         model_name,
-        config=config,
-        revision=resolved_revision,
-        local_files_only=local_files_only,
-        ignore_mismatched_sizes=True,
+        **load_kwargs,
     )
     return model, tokenizer, resolved_revision
 

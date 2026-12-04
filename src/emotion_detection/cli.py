@@ -110,7 +110,9 @@ def build_parser():
     )
     _common_options(prepare)
     prepare.add_argument(
-        "--dataset", choices=("reference", "joint"), default="reference"
+        "--dataset",
+        choices=("reference", "joint", "goemotions"),
+        default="reference",
     )
     prepare.add_argument(
         "--track",
@@ -130,6 +132,18 @@ def build_parser():
         "--non-interactive",
         action="store_true",
         help="Never prompt for manual recovery",
+    )
+    prepare.add_argument(
+        "--max-examples",
+        type=_positive_int,
+        default=4000,
+        help="GoEmotions subset size after mapping/leakage filters (default: %(default)s)",
+    )
+    prepare.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="GoEmotions subsample seed (default: %(default)s)",
     )
     prepare.set_defaults(handler=_prepare_data)
 
@@ -250,6 +264,225 @@ def build_parser():
     )
     reference.set_defaults(handler=_train_reference)
 
+    english = training_commands.add_parser(
+        "english",
+        help="Train a registered English A/B model on prepared reference data",
+    )
+    _common_options(english)
+    english.add_argument(
+        "--track",
+        choices=("all", "a", "b"),
+        default="all",
+        help="English track: all (default, A then B), a, or b",
+    )
+    english.add_argument(
+        "--model",
+        required=True,
+        help="Registered English experiment model name",
+    )
+    english.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    english.add_argument(
+        "--epochs",
+        type=_positive_float,
+        default=2,
+        help="Training epochs (default: %(default)s)",
+    )
+    english.add_argument(
+        "--seed", type=int, default=42, help="Random seed (default: %(default)s)"
+    )
+    english.add_argument(
+        "--run-id", help="Nonexisting run name; otherwise generate a unique ID"
+    )
+    english.add_argument(
+        "--release",
+        help="Pinned reference release (default: registered official release)",
+    )
+    english.add_argument(
+        "--prepare-data",
+        action="store_true",
+        help="Explicitly acquire and prepare the selected English dataset before training",
+    )
+    english.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help="Never prompt during --prepare-data",
+    )
+    english.add_argument(
+        "--skip-test",
+        action="store_true",
+        help="Skip final held-out test evaluation after the best checkpoint is saved",
+    )
+    english.add_argument(
+        "--enrichment",
+        choices=("goemotions",),
+        help="Optional English Track A training enrichment (development/test unchanged)",
+    )
+    english.add_argument(
+        "--enrichment-max-examples",
+        type=_positive_int,
+        default=4000,
+        help="GoEmotions subset size when preparing enrichment (default: %(default)s)",
+    )
+    english.set_defaults(handler=_train_english)
+
+    joint = training_commands.add_parser(
+        "joint",
+        help=(
+            "Train joint or single-head English ModernBERT on prepared A+B data "
+            "(objectives: joint, presence, intensity)"
+        ),
+    )
+    _common_options(joint)
+    joint.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    joint.add_argument(
+        "--objective",
+        choices=("joint", "presence", "intensity"),
+        default="joint",
+        help=(
+            "Training objective on joint frames: joint (default), presence-only, "
+            "or intensity-only"
+        ),
+    )
+    joint.add_argument(
+        "--epochs",
+        type=_positive_float,
+        default=2,
+        help="Training epochs (default: %(default)s)",
+    )
+    joint.add_argument(
+        "--seed", type=int, default=42, help="Random seed (default: %(default)s)"
+    )
+    joint.add_argument(
+        "--run-id", help="Nonexisting run name; otherwise generate a unique ID"
+    )
+    joint.add_argument(
+        "--monitor",
+        choices=("joint_score", "macro_f1", "pearson", "loss"),
+        help=(
+            "Development checkpoint monitor (defaults: joint_score / macro_f1 / "
+            "pearson by objective)"
+        ),
+    )
+    joint.add_argument(
+        "--skip-test",
+        action="store_true",
+        help="Skip final held-out test evaluation after the best checkpoint is saved",
+    )
+    joint.set_defaults(handler=_train_joint)
+
+    evaluate = commands.add_parser(
+        "evaluate",
+        help="One-shot held-out evaluation of an already selected checkpoint",
+    )
+    _common_options(evaluate)
+    evaluate_commands = evaluate.add_subparsers(dest="evaluate_command", required=True)
+    evaluate_english = evaluate_commands.add_parser(
+        "english",
+        help="Score a saved English run's exported checkpoint on prepared test data once",
+    )
+    _common_options(evaluate_english)
+    evaluate_english.add_argument(
+        "--run-dir",
+        type=Path,
+        required=True,
+        help="Existing English run directory with checkpoint/ and validation_report.json",
+    )
+    evaluate_english.add_argument(
+        "--device", choices=("auto", "cpu", "cuda"), default="auto"
+    )
+    evaluate_english.add_argument(
+        "--release",
+        help="Pinned reference release (default: release recorded in the run metadata)",
+    )
+    evaluate_english.set_defaults(handler=_evaluate_english)
+    evaluate_ensemble = evaluate_commands.add_parser(
+        "ensemble",
+        help="Score a saved English probability-ensemble run on prepared test data once",
+    )
+    _common_options(evaluate_ensemble)
+    evaluate_ensemble.add_argument(
+        "--run-dir",
+        type=Path,
+        required=True,
+        help="Existing english-ensemble run directory",
+    )
+    evaluate_ensemble.add_argument(
+        "--device", choices=("auto", "cpu", "cuda"), default="auto"
+    )
+    evaluate_ensemble.add_argument(
+        "--release",
+        help="Pinned reference release (default: release recorded in the run metadata)",
+    )
+    evaluate_ensemble.set_defaults(handler=_evaluate_ensemble)
+    evaluate_joint = evaluate_commands.add_parser(
+        "joint",
+        help=(
+            "Score a saved joint/presence/intensity run on prepared joint test data once"
+        ),
+    )
+    _common_options(evaluate_joint)
+    evaluate_joint.add_argument(
+        "--run-dir",
+        type=Path,
+        required=True,
+        help="Existing joint-ab / joint-ab-presence / joint-ab-intensity run directory",
+    )
+    evaluate_joint.add_argument(
+        "--device", choices=("auto", "cpu", "cuda"), default="auto"
+    )
+    evaluate_joint.set_defaults(handler=_evaluate_joint)
+
+    ensemble = commands.add_parser(
+        "ensemble",
+        help="Development-only probability ensembles for English Track A",
+    )
+    _common_options(ensemble)
+    ensemble_commands = ensemble.add_subparsers(dest="ensemble_command", required=True)
+    ensemble_english = ensemble_commands.add_parser(
+        "english",
+        help="Average member sigmoid probabilities and select a threshold on development data",
+    )
+    _common_options(ensemble_english)
+    ensemble_english.add_argument(
+        "--modernbert-run",
+        type=Path,
+        required=True,
+        help="ModernBERT English run directory containing checkpoint/",
+    )
+    ensemble_english.add_argument(
+        "--bilstm-run",
+        type=Path,
+        required=True,
+        help="BiLSTM English run directory containing checkpoint/",
+    )
+    ensemble_english.add_argument(
+        "--xlm-roberta-checkpoint",
+        type=Path,
+        help=(
+            "Optional Stage 1 Track A checkpoint directory (weights + metadata.json). "
+            "Omit to ensemble ModernBERT ± BiLSTM only."
+        ),
+    )
+    ensemble_english.add_argument(
+        "--device", choices=("auto", "cpu", "cuda"), default="auto"
+    )
+    ensemble_english.add_argument(
+        "--release",
+        help="Pinned reference release (default: registered official release)",
+    )
+    ensemble_english.add_argument(
+        "--run-id", help="Nonexisting run name; otherwise generate a unique ID"
+    )
+    ensemble_english.add_argument(
+        "--probabilities-dir",
+        type=Path,
+        help=(
+            "Optional directory of {member}_dev.csv sigmoid tables; "
+            "when present for a member, skips loading that checkpoint"
+        ),
+    )
+    ensemble_english.set_defaults(handler=_ensemble_english)
+
     report = commands.add_parser("report", help="Read saved run artifacts")
     _common_options(report)
     report_commands = report.add_subparsers(dest="report_command", required=True)
@@ -274,6 +507,39 @@ def build_parser():
         help="Replace existing figure files",
     )
     reference_report.set_defaults(handler=_report_reference)
+    joint_report = report_commands.add_parser(
+        "joint",
+        help=(
+            "Compare a joint ModernBERT run with separate presence and intensity runs "
+            "on the same prepared joint development data"
+        ),
+    )
+    _common_options(joint_report)
+    joint_report.add_argument(
+        "--joint-run",
+        type=Path,
+        required=True,
+        help="Saved joint-objective run directory",
+    )
+    joint_report.add_argument(
+        "--presence-run",
+        type=Path,
+        required=True,
+        help="Saved presence-only run directory",
+    )
+    joint_report.add_argument(
+        "--intensity-run",
+        type=Path,
+        required=True,
+        help="Saved intensity-only run directory",
+    )
+    joint_report.add_argument(
+        "--device", choices=("auto", "cpu", "cuda"), default="auto"
+    )
+    joint_report.add_argument(
+        "--run-id", help="Nonexisting comparison run name; otherwise generate a unique ID"
+    )
+    joint_report.set_defaults(handler=_report_joint)
     return parser
 
 
@@ -341,6 +607,31 @@ def _prepare_data(args):
         if args.non_interactive:
             arguments.append("--non-interactive")
         return prepare_joint(arguments)
+
+    if args.dataset == "goemotions":
+        if args.track not in (None, "a") or args.protocol is not None:
+            raise ValueError(
+                "GoEmotions enrichment is English Track A only; omit --track/--protocol"
+            )
+        if args.language not in (None, "eng"):
+            raise ValueError("GoEmotions enrichment is English-only")
+        from emotion_detection.datasets import prepare_goemotions_enrichment
+        from emotion_detection.datasets.sources import DEFAULT_RELEASE
+
+        data = prepare_goemotions_enrichment(
+            project_root=root,
+            release=args.release or DEFAULT_RELEASE,
+            max_examples=args.max_examples,
+            seed=args.seed,
+            interactive=False if args.non_interactive else None,
+        )
+        print(
+            "Prepared GoEmotions-enriched English Track A training data "
+            f"({data.metadata['selection']['enriched_train_rows']} train rows; "
+            f"dev/test unchanged)"
+        )
+        print(f"Processed: {root / 'data/processed/goemotions_enrichment/eng_track_a'}")
+        return 0
 
     from emotion_detection.datasets import (
         iter_prepare_reference_datasets,
@@ -449,6 +740,195 @@ def _train_reference(args):
         print(f"Final test metrics: {run / 'test_metrics.json'}")
         print(f"Final test report: {run / 'test_report.json'}")
         print(f"Final test predictions: {run / 'test_predictions.csv'}")
+    return 0
+
+
+def _train_joint(args):
+    from emotion_detection.experiments.joint import JointTrainingOptions, train_joint
+
+    run = train_joint(
+        JointTrainingOptions(
+            project_root=args.project_root,
+            device=args.device,
+            epochs=args.epochs,
+            seed=args.seed,
+            run_id=args.run_id,
+            skip_test=args.skip_test,
+            monitor=args.monitor,
+            objective=args.objective,
+        )
+    )
+    print(f"Run: {run}")
+    print(f"Best validation checkpoint: {run / 'checkpoint'}")
+    if args.skip_test:
+        print("Final test evaluation skipped (--skip-test)")
+    else:
+        print(f"Final test metrics: {run / 'test_metrics.json'}")
+    return 0
+
+
+def _train_english(args):
+    from emotion_detection.datasets.sources import DEFAULT_RELEASE
+    from emotion_detection.experiments.english import (
+        EnglishTrainingOptions,
+        train_english,
+    )
+    from emotion_detection.models.bilstm import ensure_bilstm_registered
+    from emotion_detection.models.modernbert import ensure_modernbert_registered
+
+    ensure_modernbert_registered()
+    ensure_bilstm_registered()
+    options = EnglishTrainingOptions(
+        project_root=args.project_root,
+        track=args.track,
+        model=args.model,
+        release=args.release or DEFAULT_RELEASE,
+        device=args.device,
+        epochs=args.epochs,
+        seed=args.seed,
+        run_id=args.run_id,
+        prepare_data=args.prepare_data,
+        non_interactive=args.non_interactive,
+        skip_test=args.skip_test,
+        enrichment=args.enrichment,
+        enrichment_max_examples=args.enrichment_max_examples,
+    )
+    run = train_english(options)
+    if args.track == "all":
+        print(f"Suite: {run}")
+        print(f"Summary: {run / 'summary.json'}")
+        for track in ("a", "b"):
+            print(f"Track {track.upper()} checkpoint: {run / track / 'checkpoint'}")
+        if args.skip_test:
+            print("Final test evaluation skipped (--skip-test)")
+        else:
+            print("Final test artifacts are saved separately under each track's run")
+        return 0
+    print(f"Run: {run}")
+    print(f"Best validation checkpoint: {run / 'checkpoint'}")
+    if args.skip_test:
+        print("Final test evaluation skipped (--skip-test)")
+    else:
+        print(f"Final test metrics: {run / 'test_metrics.json'}")
+        print(f"Final test report: {run / 'test_report.json'}")
+        print(f"Final test predictions: {run / 'test_predictions.csv'}")
+    return 0
+
+
+def _evaluate_english(args):
+    from emotion_detection.experiments.english import evaluate_english_run
+
+    report = evaluate_english_run(
+        args.run_dir,
+        project_root=args.project_root,
+        device=args.device,
+        release=args.release,
+    )
+    run = Path(args.run_dir)
+    if not run.is_absolute():
+        run = args.project_root / run
+    print(f"Run: {run.resolve()}")
+    print(f"Final test metrics: {run.resolve() / 'test_metrics.json'}")
+    print(f"Final test report: {run.resolve() / 'test_report.json'}")
+    print(f"Final test predictions: {run.resolve() / 'test_predictions.csv'}")
+    metrics = report["metrics"]
+    if "macro_f1" in metrics:
+        print(f"Held-out macro-F1: {metrics['macro_f1']:.4f}")
+    elif "pearson" in metrics:
+        print(f"Held-out mean Pearson: {metrics['pearson']:.4f}")
+    return 0
+
+
+def _evaluate_ensemble(args):
+    from emotion_detection.experiments.ensemble import evaluate_english_ensemble
+
+    report = evaluate_english_ensemble(
+        args.run_dir,
+        project_root=args.project_root,
+        device=args.device,
+        release=args.release,
+    )
+    run = Path(args.run_dir)
+    if not run.is_absolute():
+        run = args.project_root / run
+    print(f"Run: {run.resolve()}")
+    print(f"Final test metrics: {run.resolve() / 'test_metrics.json'}")
+    print(f"Final test report: {run.resolve() / 'test_report.json'}")
+    print(f"Final test predictions: {run.resolve() / 'test_predictions.csv'}")
+    print(f"Held-out macro-F1: {report['metrics']['macro_f1']:.4f}")
+    return 0
+
+
+def _evaluate_joint(args):
+    from emotion_detection.experiments.joint import evaluate_joint_run
+
+    report = evaluate_joint_run(
+        args.run_dir,
+        project_root=args.project_root,
+        device=args.device,
+    )
+    run = Path(args.run_dir)
+    if not run.is_absolute():
+        run = args.project_root / run
+    print(f"Run: {run.resolve()}")
+    print(f"Final test metrics: {run.resolve() / 'test_metrics.json'}")
+    print(f"Final test report: {run.resolve() / 'test_report.json'}")
+    print(f"Final test predictions: {run.resolve() / 'test_predictions.csv'}")
+    metrics = report["metrics"]
+    if "joint_score" in metrics:
+        print(f"Held-out joint_score: {metrics['joint_score']:.4f}")
+    if "macro_f1" in metrics:
+        print(f"Held-out macro-F1: {metrics['macro_f1']:.4f}")
+    if "pearson" in metrics:
+        print(f"Held-out mean Pearson: {metrics['pearson']:.4f}")
+    return 0
+
+
+def _report_joint(args):
+    from emotion_detection.experiments.joint import (
+        JointCompareOptions,
+        compare_joint_separate,
+    )
+
+    out = compare_joint_separate(
+        JointCompareOptions(
+            project_root=args.project_root,
+            joint_run=args.joint_run,
+            presence_run=args.presence_run,
+            intensity_run=args.intensity_run,
+            device=args.device,
+            run_id=args.run_id,
+        )
+    )
+    print(f"Comparison run: {out}")
+    print(f"Comparison report: {out / 'comparison.json'}")
+    return 0
+
+
+def _ensemble_english(args):
+    from emotion_detection.datasets.sources import DEFAULT_RELEASE
+    from emotion_detection.experiments.ensemble import (
+        EnglishEnsembleOptions,
+        run_english_ensemble,
+    )
+
+    run = run_english_ensemble(
+        EnglishEnsembleOptions(
+            project_root=args.project_root,
+            modernbert_run=args.modernbert_run,
+            bilstm_run=args.bilstm_run,
+            xlm_roberta_checkpoint=args.xlm_roberta_checkpoint,
+            device=args.device,
+            release=args.release or DEFAULT_RELEASE,
+            run_id=args.run_id,
+            probabilities_dir=args.probabilities_dir,
+        )
+    )
+    print(f"Suite: {run}")
+    print(f"Comparison: {run / 'comparison.json'}")
+    print(f"Anger error overlap: {run / 'error_overlap_anger.json'}")
+    print(f"Selected development report: {run / 'validation_report.json'}")
+    print("Held-out test evaluation was not run")
     return 0
 
 

@@ -16,6 +16,48 @@ from emotion_detection.evaluation.reporting import format_classification_report
 from emotion_detection.reference_baselines.tasks import task_for_track
 from emotion_detection.reference_baselines.transformer import resolve_precision
 
+TEST_ARTIFACTS = ("test_metrics.json", "test_report.json", "test_predictions.csv")
+
+
+def test_frame_fingerprint(frame) -> str:
+    """Hash canonical values, column order, and row order for one frame."""
+    payload = frame.to_json(orient="split", index=False, force_ascii=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def require_matching_test_fingerprint(frame, expected) -> str:
+    """Refuse a test frame that is not the one recorded for this run."""
+    fingerprint = test_frame_fingerprint(frame)
+    if not expected or fingerprint != expected:
+        raise ValueError(
+            "Test data does not match the selected run's recorded fingerprint"
+        )
+    return fingerprint
+
+
+def write_heldout_artifacts(run_dir, report, predictions):
+    """Write the three final test files once. Existing files are an error."""
+    run = Path(run_dir)
+    artifacts = [run / name for name in TEST_ARTIFACTS]
+    if any(path.exists() for path in artifacts):
+        raise FileExistsError(
+            "Final test artifacts already exist; refusing to overwrite or rescore"
+        )
+    metrics_json = json.dumps(report["metrics"], indent=2, allow_nan=False) + "\n"
+    report_json = json.dumps(report, indent=2, allow_nan=False) + "\n"
+    with artifacts[0].open("x", encoding="utf-8") as stream:
+        stream.write(metrics_json)
+    with artifacts[1].open("x", encoding="utf-8") as stream:
+        stream.write(report_json)
+    predictions.to_csv(artifacts[2], index=False, mode="x", lineterminator="\n")
+    print(
+        format_classification_report(
+            report, heading="Held-out test metrics - selected checkpoint"
+        ),
+        flush=True,
+    )
+    return report
+
 
 def evaluate_reference_test(classifier, test_data, *, batch_size=2):
     """Evaluate the selected model once and save separate, non-overwriting files."""
@@ -37,29 +79,13 @@ def evaluate_reference_test(classifier, test_data, *, batch_size=2):
         raise ValueError(
             "Use the saved checkpoint's label order and threshold for testing"
         )
-    artifacts = [
-        run / name
-        for name in (
-            "test_metrics.json",
-            "test_report.json",
-            "test_predictions.csv",
-        )
-    ]
-    if any(path.exists() for path in artifacts):
+    if any((run / name).exists() for name in TEST_ARTIFACTS):
         raise FileExistsError(
             "Final test artifacts already exist; refusing to overwrite or rescore"
         )
     task.validate(test_data, names)
-    fingerprint = hashlib.sha256(
-        test_data.to_json(orient="split", index=False, force_ascii=False).encode(
-            "utf-8"
-        )
-    ).hexdigest()
     expected = saved["data"]["provenance"].get("prepared_fingerprints", {}).get("test")
-    if not expected or fingerprint != expected:
-        raise ValueError(
-            "Test data does not match the selected run's recorded fingerprint"
-        )
+    fingerprint = require_matching_test_fingerprint(test_data, expected)
 
     training = saved["training"]
     weights = None
@@ -128,18 +154,4 @@ def evaluate_reference_test(classifier, test_data, *, batch_size=2):
     predictions = test_data[["id"]].copy()
     for index, name in enumerate(names):
         predictions[name] = predicted[:, index]
-    metrics_json = json.dumps(report["metrics"], indent=2, allow_nan=False) + "\n"
-    report_json = json.dumps(report, indent=2, allow_nan=False) + "\n"
-    # x mode protects existing artifacts even if another process writes first.
-    with artifacts[0].open("x", encoding="utf-8") as stream:
-        stream.write(metrics_json)
-    with artifacts[1].open("x", encoding="utf-8") as stream:
-        stream.write(report_json)
-    predictions.to_csv(artifacts[2], index=False, mode="x", lineterminator="\n")
-    print(
-        format_classification_report(
-            report, heading="Held-out test metrics - selected checkpoint"
-        ),
-        flush=True,
-    )
-    return report
+    return write_heldout_artifacts(run, report, predictions)

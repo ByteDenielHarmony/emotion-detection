@@ -9,10 +9,16 @@ def format_classification_report(record, *, heading):
     monitor_label = (
         "Development selection monitor" if record.get("split") == "test" else "Monitor"
     )
+    def number(value):
+        return "n/a" if value is None else f"{value:.4f}"
+
     if "pearson" in metrics:
         lines = [
             f"\n{heading}{position}",
-            f"Loss: {metrics['loss']:.4f} | Pearson: {metrics['pearson']:.4f} | MAE: {metrics['mae']:.4f}",
+            (
+                f"Loss: {number(metrics.get('loss'))} | "
+                f"Pearson: {metrics['pearson']:.4f} | MAE: {metrics['mae']:.4f}"
+            ),
             f"{monitor_label}: {record['monitor']} ({record['direction']})",
             f"{'Emotion':<14} {'Pearson':>10} {'MAE':>10} {'Accuracy':>10} {'N':>9}",
         ]
@@ -35,13 +41,10 @@ def format_classification_report(record, *, heading):
             )
         return "\n".join(lines)
 
-    def number(value):
-        return "n/a" if value is None else f"{value:.4f}"
-
     lines = [
         f"\n{heading}{position}",
         (
-            f"Loss: {metrics['loss']:.4f} | Macro-F1: {metrics['macro_f1']:.4f} | "
+            f"Loss: {number(metrics.get('loss'))} | Macro-F1: {metrics['macro_f1']:.4f} | "
             f"Micro-F1: {metrics['micro_f1']:.4f}"
         ),
         f"{monitor_label}: {record['monitor']} ({record['direction']})",

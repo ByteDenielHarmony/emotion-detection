@@ -1,0 +1,297 @@
+"""Offline ModernBERT Track A tests use a tiny local checkpoint."""
+
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from tokenizers import Tokenizer
+from tokenizers.models import WordLevel
+from tokenizers.pre_tokenizers import Whitespace
+from tokenizers.processors import TemplateProcessing
+from transformers import (
+    ModernBertConfig,
+    ModernBertForSequenceClassification,
+    PreTrainedTokenizerFast,
+)
+
+from emotion_detection.datasets.reference_types import (
+    ReferenceDataset,
+    prepared_fingerprint,
+)
+from emotion_detection.datasets.sources import ENGLISH_LABELS
+from emotion_detection.experiments.english import (
+    EnglishTrainingOptions,
+    evaluate_english_run,
+    train_english,
+)
+from emotion_detection.models.english import (
+    available_english_models,
+    unregister_english_model,
+)
+from emotion_detection.models.modernbert import (
+    ModernBertTrackA,
+    ensure_modernbert_registered,
+)
+
+
+def tiny_modernbert_checkpoint(path: Path, *, num_labels=5):
+    vocabulary = {
+        token: index
+        for index, token in enumerate(
+            ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "happy", "sad", "day", "text"]
+        )
+    }
+    tokenizer = Tokenizer(WordLevel(vocabulary, unk_token="[UNK]"))
+    tokenizer.pre_tokenizer = Whitespace()
+    tokenizer.post_processor = TemplateProcessing(
+        single="[CLS] $A [SEP]",
+        special_tokens=[("[CLS]", 2), ("[SEP]", 3)],
+    )
+    fast = PreTrainedTokenizerFast(
+        tokenizer_object=tokenizer,
+        pad_token="[PAD]",
+        unk_token="[UNK]",
+        cls_token="[CLS]",
+        sep_token="[SEP]",
+        mask_token="[MASK]",
+        model_max_length=32,
+        model_input_names=["input_ids", "attention_mask"],
+    )
+    path.mkdir(parents=True, exist_ok=True)
+    fast.save_pretrained(path)
+    config = ModernBertConfig(
+        vocab_size=len(vocabulary),
+        hidden_size=32,
+        num_hidden_layers=1,
+        num_attention_heads=4,
+        intermediate_size=64,
+        max_position_embeddings=64,
+        pad_token_id=0,
+        num_labels=num_labels,
+        problem_type="multi_label_classification",
+        classifier_dropout=0.0,
+    )
+    ModernBertForSequenceClassification(config).save_pretrained(path)
+    return path
+
+
+def english_frames():
+    def frame(split, rows):
+        records = []
+        for index in range(rows):
+            labels = {
+                name: int((index + offset) % 2 == 0)
+                for offset, name in enumerate(ENGLISH_LABELS)
+            }
+            records.append(
+                {
+                    "id": f"{split}-{index}",
+                    "text": f"day text {split} {index}",
+                    **labels,
+                }
+            )
+        return pd.DataFrame(records)
+
+    splits = {
+        "train": frame("train", 8),
+        "dev": frame("dev", 4),
+        "test": frame("test", 4),
+    }
+    metadata = {
+        "track": "a",
+        "language": "eng",
+        "label_names": list(ENGLISH_LABELS),
+        "prepared_fingerprints": {
+            name: prepared_fingerprint(value) for name, value in splits.items()
+        },
+    }
+    return ReferenceDataset(
+        train=splits["train"],
+        dev=splits["dev"],
+        test=splits["test"],
+        label_names=ENGLISH_LABELS,
+        metadata=metadata,
+    )
+
+
+@pytest.fixture
+def tiny_checkpoint(tmp_path):
+    return tiny_modernbert_checkpoint(tmp_path / "modernbert-tiny")
+
+
+def test_ensure_registered_is_idempotent_and_track_a_only():
+    unregister_english_model("modernbert")
+    ensure_modernbert_registered()
+    ensure_modernbert_registered()
+    assert "modernbert" in available_english_models()
+    from emotion_detection.models.english import supported_english_tracks
+
+    assert supported_english_tracks("modernbert") == ("a",)
+
+
+def test_fit_selects_best_development_epoch_and_predicts(
+    tmp_path, tiny_checkpoint, monkeypatch
+):
+    data = english_frames()
+    monkeypatch.setattr(ModernBertTrackA, "early_stopping_patience", 5)
+    model = ModernBertTrackA(
+        model_name=str(tiny_checkpoint),
+        revision=None,
+        device="cpu",
+        seed=0,
+        local_files_only=True,
+        max_length=16,
+        mixed_precision="no",
+    )
+    model.fit(
+        data.train,
+        data.dev,
+        output_dir=tmp_path / "output/runs",
+        run_id="modernbert-a",
+        seed=0,
+        epochs=2,
+        monitor="macro_f1",
+        data_metadata=data.metadata,
+    )
+    run = tmp_path / "output/runs/modernbert-a"
+    history = (run / "epoch_history.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(history) == 2
+    selected = json.loads((run / "validation_report.json").read_text(encoding="utf-8"))
+    assert selected["split"] == "dev"
+    assert selected["monitor"] == "macro_f1"
+    assert (run / "checkpoint" / "config.json").is_file()
+    assert (run / "checkpoint" / "metadata.json").is_file()
+    predicted = model.predict(data.test)
+    assert predicted["id"].tolist() == data.test["id"].tolist()
+    assert list(predicted.columns) == ["id", *ENGLISH_LABELS]
+    assert model.evaluation_loss is not None
+    assert model.inference_precision == "fp32"
+    metadata = json.loads((run / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["model"] == "modernbert"
+    assert metadata["training"]["monitor"] == "macro_f1"
+    assert metadata["capacity_note"]
+
+
+def test_train_english_wires_modernbert_with_local_weights(
+    tmp_path, tiny_checkpoint, monkeypatch
+):
+    data = english_frames()
+
+    def load(track, language="eng", **kwargs):
+        del kwargs
+        assert track == "a" and language == "eng"
+        return data
+
+    monkeypatch.setattr(
+        "emotion_detection.datasets.load_prepared_reference_dataset", load
+    )
+    monkeypatch.setattr(ModernBertTrackA, "early_stopping_patience", 5)
+    unregister_english_model("modernbert")
+    from emotion_detection.models.english import register_english_model
+
+    register_english_model(
+        "modernbert",
+        lambda options, dataset: ModernBertTrackA(
+            label_names=dataset.label_names,
+            model_name=str(tiny_checkpoint),
+            revision=None,
+            device=options.device,
+            seed=options.seed,
+            local_files_only=True,
+            max_length=16,
+            mixed_precision="no",
+        ),
+        tracks=("a",),
+    )
+    run = train_english(
+        EnglishTrainingOptions(
+            model="modernbert",
+            project_root=tmp_path,
+            track="a",
+            device="cpu",
+            epochs=2,
+            seed=0,
+            run_id="wired-modernbert",
+            skip_test=True,
+        )
+    )
+    assert (run / "validation_report.json").is_file()
+    assert (run / "checkpoint").is_dir()
+    assert not list(run.glob("test_*"))
+
+
+def test_modernbert_rejects_track_b_before_data_load(tmp_path, monkeypatch):
+    ensure_modernbert_registered()
+
+    def explode(*args, **kwargs):
+        del args, kwargs
+        raise AssertionError("data was touched")
+
+    monkeypatch.setattr(
+        "emotion_detection.datasets.load_prepared_reference_dataset", explode
+    )
+    with pytest.raises(ValueError, match="does not support track"):
+        train_english(
+            EnglishTrainingOptions(
+                model="modernbert",
+                project_root=tmp_path,
+                track="b",
+                device="cpu",
+                run_id="modernbert-b",
+            )
+        )
+
+
+def test_evaluate_english_scores_skip_test_run_once(
+    tmp_path, tiny_checkpoint, monkeypatch
+):
+    data = english_frames()
+
+    def load(track, language="eng", **kwargs):
+        del kwargs
+        assert track == "a" and language == "eng"
+        return data
+
+    monkeypatch.setattr(
+        "emotion_detection.datasets.load_prepared_reference_dataset", load
+    )
+    monkeypatch.setattr(ModernBertTrackA, "early_stopping_patience", 5)
+    unregister_english_model("modernbert")
+    from emotion_detection.models.english import register_english_model
+
+    register_english_model(
+        "modernbert",
+        lambda options, dataset: ModernBertTrackA(
+            label_names=dataset.label_names,
+            model_name=str(tiny_checkpoint),
+            revision=None,
+            device=options.device,
+            seed=options.seed,
+            local_files_only=True,
+            max_length=16,
+            mixed_precision="no",
+        ),
+        tracks=("a",),
+    )
+    run = train_english(
+        EnglishTrainingOptions(
+            model="modernbert",
+            project_root=tmp_path,
+            track="a",
+            device="cpu",
+            epochs=2,
+            seed=0,
+            run_id="modernbert-eval-later",
+            skip_test=True,
+        )
+    )
+    report = evaluate_english_run(run, project_root=tmp_path, device="cpu")
+    assert "macro_f1" in report["metrics"]
+    assert (run / "test_metrics.json").is_file()
+    assert (run / "test_report.json").is_file()
+    assert (run / "test_predictions.csv").is_file()
+    metadata = json.loads((run / "metadata.json").read_text(encoding="utf-8"))
+    assert metadata["resources"]["test_seconds"] is not None
+    with pytest.raises(FileExistsError, match="already exist"):
+        evaluate_english_run(run, project_root=tmp_path, device="cpu")

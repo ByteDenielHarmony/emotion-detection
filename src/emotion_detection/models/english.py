@@ -1,0 +1,60 @@
+"""Registration for English Track A/B experiment models.
+
+Importing this module does not load weights or prepared data. A factory receives
+already loaded data and must not download or prepare datasets itself.
+"""
+
+import re
+
+_FACTORIES = {}
+_TRACKS = {}
+
+
+def available_english_models():
+    """Return registered model names in sorted order."""
+    return tuple(sorted(_FACTORIES))
+
+
+def register_english_model(name, factory, *, tracks=("a", "b")):
+    """Register a factory(options, dataset) -> model. Names are stable identifiers."""
+    if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
+        raise ValueError("Model name must be a lowercase identifier")
+    if not callable(factory):
+        raise ValueError("Model factory must be callable")  # noqa: TRY004
+    if name in _FACTORIES:
+        raise ValueError(f"English model {name!r} is already registered")
+    allowed = tuple(tracks)
+    if not allowed or any(track not in {"a", "b"} for track in allowed):
+        raise ValueError("tracks must be a nonempty subset of ('a', 'b')")
+    if len(set(allowed)) != len(allowed):
+        raise ValueError("tracks must not contain duplicates")
+    _FACTORIES[name] = factory
+    _TRACKS[name] = allowed
+    return factory
+
+
+def unregister_english_model(name):
+    """Remove one registration. Used by tests so the process registry stays empty."""
+    _FACTORIES.pop(name, None)
+    _TRACKS.pop(name, None)
+
+
+def require_english_model(name):
+    """Fail before data preparation when the requested model is not registered."""
+    if name not in _FACTORIES:
+        known = ", ".join(available_english_models()) or "none"
+        raise ValueError(
+            f"Unknown English experiment model {name!r}. Registered models: {known}"
+        )
+
+
+def supported_english_tracks(name):
+    """Return the English tracks a registered model may train."""
+    require_english_model(name)
+    return _TRACKS[name]
+
+
+def create_english_model(name, options, dataset):
+    """Construct a model. The factory must not load weights until fit."""
+    require_english_model(name)
+    return _FACTORIES[name](options, dataset)
