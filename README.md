@@ -145,8 +145,19 @@ requested range, the download starts over. Only the complete archive that
 matches the pinned SHA-256 is made available as the final ZIP.
 
 The command keeps the Webis archive intact and the published GoEmotions splits
-as supplied. Project-specific splitting and preparation for GoEmotions and
-Webis are future work. Use the existing commands below to prepare SemEval data.
+as supplied. Use the existing commands below to prepare SemEval data.
+
+To draw the 100-summary Webis annotation pilot, download Webis and SemEval with
+`data download` first, then run:
+
+```bash
+uv run --locked python -m emotion_detection.datasets.webis_pilot \
+  data/processed/webis-tldr-17/pilot-v1
+```
+
+The sampler streams the pinned ZIP and uses fixed subreddit pools and a seeded
+random draw. Give annotators only `pilot-100.csv`; `selection.json` contains the
+sampling groups and source IDs for the coordinator.
 
 ### Prepare and check data
 

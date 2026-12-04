@@ -73,6 +73,12 @@ _WEBIS_SOURCE = RawSource(
 )
 
 
+def webis_archive(project_root: Path) -> tuple[Path, RawSource]:
+    """Return the local Webis ZIP path and its pinned source record."""
+    directory = Path(project_root).resolve() / "data/raw/webis-tldr-17"
+    return directory / _WEBIS_SOURCE.release / _WEBIS_SOURCE.relative_path, _WEBIS_SOURCE
+
+
 def download_datasets(dataset: str, *, project_root: Path, interactive=None) -> None:
     """Download raw sources into the existing layout without preparing splits."""
     raw = Path(project_root).resolve() / "data/raw"
@@ -95,8 +101,5 @@ def download_datasets(dataset: str, *, project_root: Path, interactive=None) -> 
             interactive=interactive,
         )
     if dataset in ("all", "webis"):
-        acquire_sources(
-            (_WEBIS_SOURCE,),
-            raw / "webis-tldr-17" / _WEBIS_SOURCE.release,
-            interactive=interactive,
-        )
+        archive, source = webis_archive(project_root)
+        acquire_sources((source,), archive.parent, interactive=interactive)

@@ -20,9 +20,10 @@ reference data retain 2,762 training examples after overlap removal; adding
 
 - Use the `summary` field from the pinned Webis-TLDR-17 release. Remove empty
   and duplicate summaries and overlaps with all English Track A splits.
-- Mix random summaries across subreddits with summaries selected using simple
-  emotion cues to improve coverage of rarer emotions. Record the selection
-  rules, sampling seed, and source IDs. Cues guide sampling only.
+- Draw 50 summaries broadly and 10 per target emotion from predefined
+  subreddit pools, with at most five summaries per subreddit across the pilot.
+  Treat subreddit as a sampling hint. Do not inspect summaries or use emotion
+  words to decide which ones to draw. Record the rules, seed, and source IDs.
 - Give annotators a CSV with stable `id` and `text` columns. Show only the
   summary text, without the full post, author name, or sampling cues.
 
