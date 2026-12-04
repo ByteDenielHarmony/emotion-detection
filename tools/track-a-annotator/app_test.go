@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestPracticeAndLiveResume(t *testing.T) {
@@ -36,17 +37,18 @@ func TestPracticeAndLiveResume(t *testing.T) {
 		t.Fatal("live annotation was unlocked before practice")
 	}
 
-	press(m, '1', 'e')
-	if m.screen != exampleScreen || !strings.Contains(m.body.GetContent(), "Gold labels:") {
+	toggleControl(m, 0)
+	press(m, 'e')
+	if m.screen != exampleScreen || !strings.Contains(m.examples.content, "Gold labels:") {
 		t.Fatal("worked example did not show gold labels")
 	}
-	press(m, tea.KeyRight, tea.KeyEscape)
-	if m.screen != practiceScreen || m.answer != 1 {
+	press(m, tea.KeyEnd, tea.KeyEscape)
+	if m.screen != practiceScreen || m.controls.answer != 1 {
 		t.Fatal("opening worked examples changed the practice draft")
 	}
 	press(m, tea.KeyEnter) // First item requires both anger and joy.
-	if m.screen != practiceScreen || !strings.Contains(m.body.GetContent(), "Practice text 02") ||
-		strings.Contains(m.body.GetContent(), "Gold labels:") {
+	if m.screen != practiceScreen || !strings.Contains(m.body.content, "Practice text 02") ||
+		strings.Contains(m.body.content, "Gold labels:") {
 		t.Fatal("incorrect answer did not advance without giving feedback")
 	}
 	m = launch(input)
@@ -56,18 +58,29 @@ func TestPracticeAndLiveResume(t *testing.T) {
 	for _, id := range pack.practiceIDs[1:] {
 		answer(m, pack.practice[id].gold)
 	}
-	review := m.body.GetContent()
-	if m.screen != reviewScreen || !strings.Contains(review, "34 correct this round. 1 to retry.") ||
-		!strings.Contains(review, "Gold labels:") || strings.Contains(review, "Practice text 01") {
+	review := ansi.Strip(m.View().Content)
+	if m.screen != reviewScreen || !strings.Contains(review, "Correct: 34") ||
+		!strings.Contains(review, "To retry: 1") || !strings.Contains(review, "Round accuracy: 97%") ||
+		!strings.Contains(m.body.content, "Gold labels:") || strings.Contains(m.body.content, "Practice text 01") {
 		t.Fatal("review did not reveal only correct answers")
+	}
+	press(m, tea.KeyEnd)
+	reviewTop := m.body.top
+	press(m, 'e', tea.KeyHome, tea.KeyEscape)
+	if m.body.top != reviewTop {
+		t.Fatal("worked examples changed the review position")
 	}
 	press(m, tea.KeyEnter)
 	if m.screen != practiceScreen || len(m.practice.Pending) != 1 ||
-		m.practice.Pending[0] != pack.practiceIDs[0] {
+		m.practice.Pending[0] != pack.practiceIDs[0] || m.practice.Round != 2 {
 		t.Fatal("retry round contains the wrong practice items")
 	}
-	press(m, '1', '3', tea.KeyEnter)
-	if m.screen != reviewScreen || !strings.Contains(m.body.GetContent(), "Gold labels: anger, joy") {
+	m = launch(input)
+	if !strings.Contains(ansi.Strip(m.View().Content), "Round 2") {
+		t.Fatal("round number was lost after restart")
+	}
+	answer(m, 5)
+	if m.screen != reviewScreen || !strings.Contains(ansi.Strip(m.body.content), "Gold labels: Anger, Joy") {
 		t.Fatal("the full multi-label answer was not accepted")
 	}
 	press(m, tea.KeyEnter)
@@ -77,14 +90,19 @@ func TestPracticeAndLiveResume(t *testing.T) {
 	}
 	press(m, tea.KeyEnter)
 	if m.screen != liveScreen {
-		t.Fatalf("live did not open: %s", m.notice)
+		t.Fatalf("live did not open: %s", m.notice.text.content)
 	}
 	order := slices.Clone(m.live.order)
 	press(m, tea.KeyEnter)
-	if len(m.live.rows) != 0 || !strings.Contains(m.notice, "press 0") {
+	if len(m.live.rows) != 0 || !strings.Contains(m.notice.text.content, "choose No target emotion") {
 		t.Fatal("an unset answer was accepted as an all-negative answer")
 	}
-	press(m, '1', '3', 'r', tea.KeyEnter)
+	toggleControl(m, reviewControl)
+	press(m, tea.KeyEnter)
+	if len(m.live.rows) != 0 || !m.controls.needsReview {
+		t.Fatal("review by itself was accepted as an answer")
+	}
+	answer(m, 5)
 	csv, err := os.ReadFile(m.live.path)
 	if err != nil {
 		t.Fatal(err)
@@ -99,12 +117,12 @@ func TestPracticeAndLiveResume(t *testing.T) {
 	m = launch(input)
 	press(m, tea.KeyEnter)
 	if !slices.Equal(m.live.order, order) || len(m.live.rows) != 1 ||
-		m.body.GetContent() != order[1].text {
+		m.body.content != order[1].text {
 		t.Fatal("live order or position was lost after restart")
 	}
-	press(m, '0', tea.KeyEnter)
+	answer(m, 0)
 	if m.screen != doneScreen {
-		t.Fatalf("live did not complete: %s", m.notice)
+		t.Fatalf("live did not complete: %s", m.notice.text.content)
 	}
 	if err := m.logTiming(); err != nil {
 		t.Fatal(err)
@@ -128,7 +146,7 @@ func TestPracticeAndLiveResume(t *testing.T) {
 	input.digest = "edited"
 	m = launch(input)
 	press(m, tea.KeyEnter)
-	if m.screen != readyScreen || !strings.Contains(m.notice, "differs from the saved session") {
+	if m.screen != readyScreen || !strings.Contains(m.notice.text.content, "differs from the saved session") {
 		t.Fatal("edited input was allowed to resume the old session")
 	}
 }
@@ -178,7 +196,7 @@ func TestPracticeOnlyPreservesProgressForLiveMode(t *testing.T) {
 func TestFailedLiveSaveKeepsDraftAndPosition(t *testing.T) {
 	dir := t.TempDir()
 	pack := testPack(t, dir)
-	input := subset{digest: "pilot-digest", samples: []sample{{"1", "Test summary"}}}
+	input := subset{digest: "pilot-digest", samples: []sample{{"1", strings.Repeat("Long text here.\n", 50)}}}
 	if err := writeJSON(filepath.Join(dir, "profile.json"), profile{Name: "Alex"}); err != nil {
 		t.Fatal(err)
 	}
@@ -193,15 +211,21 @@ func TestFailedLiveSaveKeepsDraftAndPosition(t *testing.T) {
 	}
 	press(m, tea.KeyEnter)
 	if m.screen != liveScreen {
-		t.Fatalf("live did not open: %s", m.notice)
+		t.Fatalf("live did not open: %s", m.notice.text.content)
 	}
 	// A directory at the destination forces the final file replacement to fail.
 	if err := os.Mkdir(m.live.path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	press(m, '1', '2', 'r', tea.KeyEnter)
-	if m.screen != liveScreen || len(m.live.rows) != 0 || m.answer != 3 || !m.needsReview ||
-		!strings.Contains(m.notice, "Could not save your answer") {
+	toggleControl(m, 0)
+	toggleControl(m, 1)
+	toggleControl(m, reviewControl)
+	press(m, tea.KeyPgDown, tea.KeyTab)
+	before := m.controls
+	top := m.body.top
+	press(m, tea.KeyEnter)
+	if m.screen != liveScreen || len(m.live.rows) != 0 || m.controls != before ||
+		m.body.top != top || !strings.Contains(m.notice.text.content, "Could not save your answer") {
 		t.Fatal("failed save advanced the session or discarded the draft")
 	}
 	if err := os.Remove(m.live.path); err != nil {
@@ -209,7 +233,7 @@ func TestFailedLiveSaveKeepsDraftAndPosition(t *testing.T) {
 	}
 	press(m, tea.KeyEnter)
 	if m.screen != doneScreen || len(m.live.rows) != 1 {
-		t.Fatalf("retry did not save exactly one answer: %s", m.notice)
+		t.Fatalf("retry did not save exactly one answer: %s", m.notice.text.content)
 	}
 }
 
@@ -269,12 +293,27 @@ func press(m *app, keys ...rune) {
 
 func answer(m *app, labels labels) {
 	if labels == 0 {
-		press(m, '0')
+		toggleControl(m, noEmotionControl)
 	}
 	for i := range emotions {
 		if labels.has(i) {
-			press(m, '1'+rune(i))
+			toggleControl(m, i)
 		}
 	}
 	press(m, tea.KeyEnter)
+}
+
+func toggleControl(m *app, control int) {
+	press(m, tea.KeyHome)
+	for _, row := range controlRows(m.controlColumns, m.screen == liveScreen) {
+		if column := slices.Index(row, control); column >= 0 {
+			for range column {
+				press(m, tea.KeyRight)
+			}
+			press(m, ' ')
+			return
+		}
+		press(m, tea.KeyDown)
+	}
+	panic("test attempted to toggle an unavailable control")
 }

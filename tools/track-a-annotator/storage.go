@@ -54,6 +54,8 @@ type practiceState struct {
 	Pending []string `json:"pending"`
 	// Store answers before grading, so a restart resumes the current round.
 	Answers []labels `json:"answers"`
+	// Older state files did not record the round number.
+	Round int `json:"round,omitempty"`
 }
 
 func loadPractice(path string, pack trainingPack) (practiceState, error) {
@@ -63,9 +65,9 @@ func loadPractice(path string, pack trainingPack) (practiceState, error) {
 		return practiceState{}, err
 	}
 	if !found {
-		return practiceState{Pending: slices.Clone(pack.practiceIDs)}, nil
+		return practiceState{Pending: slices.Clone(pack.practiceIDs), Round: 1}, nil
 	}
-	if state.Pending == nil || len(state.Answers) > len(state.Pending) {
+	if state.Pending == nil || len(state.Answers) > len(state.Pending) || state.Round < 0 {
 		return practiceState{}, fmt.Errorf("invalid practice round in %s", path)
 	}
 	lastIndex := -1
@@ -88,17 +90,25 @@ func (s practiceState) complete() bool { return len(s.Pending) == 0 }
 
 func (s practiceState) roundFinished() bool { return len(s.Answers) == len(s.Pending) }
 
+type practiceFeedback struct {
+	position int
+	item     trainingItem
+}
+
 // Called only after all the pending items have an answer.
-func (s practiceState) review(pack trainingPack) ([]trainingItem, practiceState) {
-	var correct []trainingItem
-	next := practiceState{Pending: make([]string, 0, len(s.Pending))}
+func (s practiceState) review(pack trainingPack) ([]practiceFeedback, practiceState) {
+	var correct []practiceFeedback
+	next := practiceState{Pending: make([]string, 0, len(s.Pending)), Round: s.Round}
 	for i, id := range s.Pending {
 		item := pack.practice[id]
 		if s.Answers[i] == item.gold {
-			correct = append(correct, item)
+			correct = append(correct, practiceFeedback{position: i + 1, item: item})
 		} else {
 			next.Pending = append(next.Pending, id)
 		}
+	}
+	if next.Round > 0 && !next.complete() {
+		next.Round++
 	}
 	return correct, next
 }
