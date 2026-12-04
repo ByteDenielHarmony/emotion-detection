@@ -39,7 +39,9 @@ into live annotation.
   and include several multi-emotion and all-negative cases. Keep live pilot
   summaries, development items, and test items out of the training pack. The
   app validates the CSV structure; the coordinator verifies source provenance.
-  Keep the live subset and training pack in local working files.
+
+See the [frozen Track A annotation inputs](../../data/annotation/track-a/)
+for the pilot, training pack, and runnable commands.
 
 To build a pack from already prepared English Track A data, run from the
 repository root with an OpenAI-compatible judge that supports JSON responses:
