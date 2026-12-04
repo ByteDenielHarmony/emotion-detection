@@ -41,6 +41,26 @@ into live annotation.
   app validates the CSV structure; the coordinator verifies source provenance.
   Keep the live subset and training pack in local working files.
 
+To build a pack from already prepared English Track A data, run from the
+repository root with an OpenAI-compatible judge that supports JSON responses:
+
+```bash
+uv run --locked python -m emotion_detection.datasets.annotation_candidates \
+  data/processed/annotation/training-pack.csv --judge-model YOUR_MODEL
+```
+
+Set `OPENAI_API_KEY` for the default hosted endpoint, or use `--judge-base-url`
+to select another compatible endpoint. The script sends candidate text only,
+then compares the judge's independent labels with the original five labels.
+It skips unclear items and disagreements, saving accepted items and their
+explanations until there are 15 worked examples and 35 practice items. An
+interrupted or incomplete run retains its accepted rows in a `.partial` file;
+use a new output path to start another run.
+
+The `focus` column shows which emotion each item was selected to cover. It is
+not shown in the app. The judge screens the Track A training pack only; live
+Webis summaries are annotated by people.
+
 ## Annotating
 
 The interface uses side-by-side panes in wide terminals and stacks them in
