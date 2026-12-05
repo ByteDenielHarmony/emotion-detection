@@ -75,6 +75,8 @@ narrower windows. The minimum terminal size is **36 columns × 14 rows**.
 - **Tab** or **Shift+Tab** switches panes. In the reading pane, **↑/↓** scrolls
   and **Home/End** jumps to the beginning or end. **Page Up/Page Down** scrolls
   the text from either pane.
+- The annotation view shows guidelines inline when there is room. Press **g**
+  to open the full guide and **g** or **Esc** to return to the same draft.
 - During practice, **e** opens all 15 worked examples in a scrollable document;
   **e** or **Esc** restores the previous view, including its reading position
   and any draft. Round review shows missed items by default. Press **f** to

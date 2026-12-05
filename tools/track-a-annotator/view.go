@@ -132,6 +132,8 @@ func (m *app) render() {
 		content = m.document(&m.body, width, height)
 	case exampleScreen:
 		content = m.document(&m.examples, width, height)
+	case guidelinesScreen:
+		content = m.document(&m.guidelines, width, height)
 	case nameScreen:
 		content, cursor = m.nameView(width, height)
 	case practiceDoneScreen, readyScreen:
@@ -215,6 +217,8 @@ func (m *app) header() []string {
 		name, detail = "Round review", m.roundName(false)
 	case exampleScreen:
 		name, detail = "Worked examples", fmt.Sprintf("%d examples", len(m.pack.examples))
+	case guidelinesScreen:
+		name = "Annotation guidelines"
 	case practiceDoneScreen:
 		name = "Practice"
 	case readyScreen, liveScreen, doneScreen:
@@ -315,6 +319,9 @@ func (m *app) footer(scrollCompletion bool) []string {
 	case exampleScreen:
 		hints = []string{hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"),
 			hint("Home/End", "Jump"), hint("e/Esc", "Back to practice")}
+	case guidelinesScreen:
+		hints = []string{hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"),
+			hint("Home/End", "Jump"), hint("g/Esc", "Back to annotation")}
 	case doneScreen:
 		if scrollCompletion {
 			hints = []string{hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"), hint("Home/End", "Jump")}
@@ -328,7 +335,7 @@ func (m *app) footer(scrollCompletion bool) []string {
 
 func (m *app) noticeLines() []string {
 	text := &m.notice.text
-	if m.screen == exampleScreen || text.content == "" {
+	if m.screen == exampleScreen || m.screen == guidelinesScreen || text.content == "" {
 		return nil
 	}
 	maxRows := min(4, max(2, m.height/8))

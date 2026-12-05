@@ -34,6 +34,15 @@ func TestWorkspaceKeyboardAndResize(t *testing.T) {
 	if !before.reading || before.answer != 1<<3 || top == 0 {
 		t.Fatal("paging or switching panes changed the answer")
 	}
+	press(m, 'g', tea.KeyEnd, tea.KeyEnter)
+	if m.screen != guidelinesScreen ||
+		!strings.Contains(ansi.Strip(m.View().Content), "Flag real ambiguity.") {
+		t.Fatal("could not read the end of the guide")
+	}
+	press(m, 'g')
+	if m.screen != practiceScreen || len(m.practice.Answers) != 0 || m.body.top != top || m.controls != before {
+		t.Fatal("consulting the guide changed the draft or reading position")
+	}
 	press(m, 'e', tea.KeyEnd)
 	examplesTop := m.examples.top
 	if examplesTop == 0 || !strings.Contains(m.examples.content, "Example 15") {
@@ -90,6 +99,40 @@ func TestWorkspaceKeyboardAndResize(t *testing.T) {
 	}
 }
 
+func TestGuidelinesUseSpareAnnotationSpace(t *testing.T) {
+	dir := t.TempDir()
+	m, err := newApp(dir, testPack(t, dir), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.live = &liveSession{order: []sample{{"1", "A short source text."}}}
+	m.show(liveScreen)
+	for _, width := range []int{80, 120} {
+		resize(m, width, 28)
+		assertFrameSize(t, m)
+		frame := ansi.Strip(m.View().Content)
+		if !strings.Contains(frame, "Who to label:") || !strings.Contains(frame, "A short source text.") {
+			t.Fatalf("the %d-column annotation view did not show the guide alongside the source", width)
+		}
+	}
+	resize(m, 36, 14)
+	frame := ansi.Strip(m.View().Content)
+	if strings.Contains(frame, "Who to label:") || !strings.Contains(frame, "g Guidelines") ||
+		!strings.Contains(frame, "A short source text.") {
+		t.Fatal("the compact view did not prioritize the source and advertise the guide")
+	}
+	toggleControl(m, reviewControl)
+	press(m, 'g')
+	assertFrameSize(t, m)
+	if m.screen != guidelinesScreen || !strings.Contains(ansi.Strip(m.View().Content), "Who to label:") {
+		t.Fatal("the full guide was inaccessible from compact live annotation")
+	}
+	press(m, tea.KeyEscape)
+	if m.screen != liveScreen || !m.controls.needsReview || m.controls.focused != reviewControl {
+		t.Fatal("returning from the guide discarded the live draft")
+	}
+}
+
 func TestScreensFitSupportedTerminalSizes(t *testing.T) {
 	t.Setenv("LC_ALL", "C")
 	dir := t.TempDir()
@@ -104,7 +147,7 @@ func TestScreensFitSupportedTerminalSizes(t *testing.T) {
 	m.live.path = "/output/" + strings.Repeat("long directory/", 22) + "result.csv"
 	m.practice.Answers = make([]labels, len(pack.practiceIDs))
 
-	for _, current := range []screen{nameScreen, practiceDoneScreen, readyScreen, reviewScreen, exampleScreen, liveScreen, doneScreen, practiceScreen} {
+	for _, current := range []screen{nameScreen, practiceDoneScreen, readyScreen, reviewScreen, exampleScreen, guidelinesScreen, liveScreen, doneScreen, practiceScreen} {
 		if current == practiceScreen {
 			m.practice.Answers = nil
 		}

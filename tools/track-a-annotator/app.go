@@ -17,6 +17,7 @@ const (
 	practiceScreen
 	reviewScreen
 	exampleScreen
+	guidelinesScreen
 	practiceDoneScreen
 	readyScreen
 	liveScreen
@@ -41,7 +42,7 @@ type app struct {
 	startingRows int
 
 	screen         screen
-	exampleReturn  screen
+	documentReturn screen
 	controls       annotationControls
 	controlColumns int
 	retry          practiceState
@@ -51,6 +52,7 @@ type app struct {
 	nameInput      textinput.Model
 	body           scrollArea
 	examples       scrollArea
+	guidelines     scrollArea
 	glyphs         uiGlyphs
 	view           tea.View
 	width, height  int
@@ -77,6 +79,7 @@ func newApp(stateDir string, pack trainingPack, batch *liveBatch) (*app, error) 
 	m.nameInput.SetVirtualCursor(false)
 	m.nameInput.SetStyles(textinput.Styles{})
 	m.examples.setContent(m.examplesDocument())
+	m.guidelines.setContent(guidelinesDocument())
 	found, err := readJSON(filepath.Join(stateDir, "profile.json"), &m.profile)
 	if err != nil {
 		return nil, err
@@ -132,7 +135,15 @@ func (m *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *app) handleKey(key string) bool {
-	if m.screen != exampleScreen && m.notice.text.content != "" {
+	switch m.screen {
+	case exampleScreen:
+		m.referenceKey(key, "e", &m.examples)
+		return true
+	case guidelinesScreen:
+		m.referenceKey(key, "g", &m.guidelines)
+		return true
+	}
+	if m.notice.text.content != "" {
 		switch key {
 		case "alt+up":
 			m.notice.text.scroll("up")
@@ -142,21 +153,12 @@ func (m *app) handleKey(key string) bool {
 			return true
 		}
 	}
-	if m.screen == exampleScreen {
-		switch key {
-		case "e", "esc":
-			m.screen = m.exampleReturn
-		default:
-			m.examples.scroll(key)
-		}
-		return true
-	}
 	if key == "enter" {
 		m.confirm()
 		return true
 	}
 	if key == "e" && (m.screen == practiceScreen || m.screen == reviewScreen) {
-		m.exampleReturn = m.screen
+		m.documentReturn = m.screen
 		m.screen = exampleScreen
 		return true
 	}
@@ -164,7 +166,12 @@ func (m *app) handleKey(key string) bool {
 	case nameScreen:
 		return false
 	case practiceScreen, liveScreen:
-		m.annotationKey(key)
+		if key == "g" {
+			m.documentReturn = m.screen
+			m.screen = guidelinesScreen
+		} else {
+			m.annotationKey(key)
+		}
 	case reviewScreen:
 		if key == "f" {
 			m.reviewAll = !m.reviewAll
@@ -176,6 +183,14 @@ func (m *app) handleKey(key string) bool {
 		m.body.scroll(key)
 	}
 	return true
+}
+
+func (m *app) referenceKey(key, shortcut string, document *scrollArea) {
+	if key == shortcut || key == "esc" {
+		m.screen = m.documentReturn
+	} else {
+		document.scroll(key)
+	}
 }
 
 func (m *app) confirm() {
