@@ -38,7 +38,7 @@ func TestWorkspaceKeyboardAndResize(t *testing.T) {
 	}
 	press(m, 'g', tea.KeyEnd, tea.KeyEnter)
 	if m.screen != guidelinesScreen ||
-		!strings.Contains(ansi.Strip(m.View().Content), "Flag real ambiguity.") {
+		!strings.Contains(ansi.Strip(m.View().Content), "Mark Needs review if a second reasonable reading") {
 		t.Fatal("could not read the end of the guide")
 	}
 	press(m, 'g')
@@ -102,6 +102,8 @@ func TestWorkspaceKeyboardAndResize(t *testing.T) {
 }
 
 func TestGuidelinesUseSpareAnnotationSpace(t *testing.T) {
+	const englishRule = "Whose emotion is it"
+	const russianRule = "Чья это эмоция"
 	dir := t.TempDir()
 	m, err := newApp(dir, testPack(t, dir), nil)
 	if err != nil {
@@ -115,28 +117,28 @@ func TestGuidelinesUseSpareAnnotationSpace(t *testing.T) {
 		resize(m, width, 28)
 		assertFrameSize(t, m)
 		frame := ansi.Strip(m.View().Content)
-		if !strings.Contains(frame, "Who to label:") || !strings.Contains(frame, "A short source text.") {
+		if !strings.Contains(frame, englishRule) || !strings.Contains(frame, "A short source text.") {
 			t.Fatalf("the %d-column annotation view did not show the guide alongside the source", width)
 		}
 		press(m, 't')
 		assertFrameSize(t, m)
 		frame = ansi.Strip(m.View().Content)
-		if !strings.Contains(frame, "Чью эмоцию отмечать:") || !strings.Contains(frame, "Короткий перевод.") ||
-			strings.Contains(frame, "Who to label:") {
+		if !strings.Contains(frame, russianRule) || !strings.Contains(frame, "Короткий перевод.") ||
+			strings.Contains(frame, englishRule) {
 			t.Fatalf("the %d-column annotation view did not switch the inline guide to Russian", width)
 		}
 		press(m, 't')
 	}
 	resize(m, 36, 14)
 	frame := ansi.Strip(m.View().Content)
-	if strings.Contains(frame, "Who to label:") || !strings.Contains(frame, "g Guidelines") ||
+	if strings.Contains(frame, englishRule) || !strings.Contains(frame, "g Guidelines") ||
 		!strings.Contains(frame, "A short source text.") {
 		t.Fatal("the compact view did not prioritize the source and advertise the guide")
 	}
 	toggleControl(m, reviewControl)
 	press(m, 'g')
 	assertFrameSize(t, m)
-	if m.screen != guidelinesScreen || !strings.Contains(ansi.Strip(m.View().Content), "Who to label:") {
+	if m.screen != guidelinesScreen || !strings.Contains(ansi.Strip(m.View().Content), englishRule) {
 		t.Fatal("the full guide was inaccessible from compact live annotation")
 	}
 	press(m, tea.KeyEnd)
@@ -144,8 +146,8 @@ func TestGuidelinesUseSpareAnnotationSpace(t *testing.T) {
 	press(m, tea.KeyEscape, 't', 'g')
 	assertFrameSize(t, m)
 	frame = ansi.Strip(m.View().Content)
-	if m.screen != guidelinesScreen || !strings.Contains(frame, "Чью эмоцию отмечать:") ||
-		strings.Contains(frame, "Who to label:") || m.currentGuidelines().top != 0 {
+	if m.screen != guidelinesScreen || !strings.Contains(frame, russianRule) ||
+		strings.Contains(frame, englishRule) || m.currentGuidelines().top != 0 {
 		t.Fatal("the full Russian guide did not open at the beginning")
 	}
 	press(m, tea.KeyEnd)

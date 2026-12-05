@@ -225,7 +225,7 @@ __marimo__/
 !/data/**/.gitkeep
 !/data/annotation/track-a/README.md
 !/data/annotation/track-a/webis-pilot-v1.csv
-!/data/annotation/track-a/training-pack-v1.csv
+!/data/annotation/track-a/training-pack-v2.csv
 
 # Experiment outputs: retain directory placeholders, not generated contents
 /output/**

@@ -8,32 +8,56 @@ import (
 
 func guidelinesDocument() string {
 	blocks := []string{
-		bold.Render("Who to label:") + " Judge the speaker’s emotion from the text. “She was furious. I took notes.” → No target emotion.",
-		bold.Render("Anger:") + " Irritation, frustration, or hostility\n“I’m fed up with this.”",
-		bold.Render("Fear:") + " Worry, anxiety, or alarm\n“I’m worried they’ll come back.”",
-		bold.Render("Joy:") + " Happiness, delight, or pleased relief\n“I’m so glad we made it!”",
-		bold.Render("Sadness:") + " Sorrow, grief, or disappointment\n“I’m gutted we lost.”",
-		bold.Render("Surprise:") + " A reaction to something unexpected\n“I couldn’t believe it was open!”",
+		bold.Render("Whose emotion is it, and what in the text supports it?") +
+			" Label the speaker’s perceived emotion.",
+		"For each label, point to wording, tone, or a reaction that supports it. The cue can be implicit. " +
+			"The topic, someone else’s reaction, or your own reaction as a reader is insufficient on its own.",
+		"“She was furious. I took notes.” → No target emotion. A customer breaking a device could annoy or " +
+			"surprise the writer, but the summary has to give evidence of the writer’s reaction.",
+		bold.Render("Anger:") + " Irritation, frustration, or hostility. Criticism or disagreement alone is not anger.\n" +
+			"“I disagree with that policy” → No target emotion.\n“I’m fed up with this policy” → Anger.",
+		bold.Render("Fear:") + " Anxiety, alarm, or worry about a possible outcome. Indecision alone is not fear.\n" +
+			"“I don’t know which option to pick” → No target emotion.\n“I’m worried I’ll lose my files” → Fear.",
+		bold.Render("Joy:") + " Happiness, delight, or pleased relief. Judge positive words in context.\n" +
+			"“Great, it finally works!” → Joy.\n“Great, it broke again” → Anger.",
+		bold.Render("Sadness:") + " Sorrow, grief, or disappointment. A setback alone doesn’t show sorrow or disappointment.\n" +
+			"“The audio stopped working” → No target emotion.\n“I’m gutted I missed the call” → Sadness.",
+		bold.Render("Surprise:") + " Look for the speaker’s reaction or an expectation they signal was overturned.\n" +
+			"“The port broke” → No target emotion.\n“I couldn’t believe it broke” → Surprise.\n" +
+			"“It went better than I expected!” can support Joy + Surprise if both cues are present.",
 		bold.Render("Select every emotion the text supports.") + " “I’m thrilled we won, but nervous about the final.” → Joy + Fear.",
-		bold.Render("Look for a cue in the wording or tone.") + " A bad event alone doesn’t establish an emotion. “My train was canceled.” → No target emotion.",
-		bold.Render("Read sarcasm in context.") + " “Great, it broke again.” → Anger.",
-		bold.Render("Flag real ambiguity.") + " “I couldn’t stop shaking.” could signal fear, excitement, or cold. Submit your best-effort answer and mark Needs review. Needs review is available during live annotation.",
+		"A good, bad, or unusual event alone doesn’t establish the speaker’s emotion. “My train was canceled.” → No target emotion.",
+		bold.Render("Mark Needs review if a second reasonable reading would change which labels you select.") +
+			" For example, “I couldn’t stop shaking” could signal fear, excitement, or cold. " +
+			"Choose No target emotion without a flag if you’re confident none apply. Needs review is available during live annotation.",
 	}
 	return strings.Join(blocks, "\n\n")
 }
 
 func russianGuidelinesDocument() string {
 	blocks := []string{
-		bold.Render("Чью эмоцию отмечать:") + " Определяйте эмоцию говорящего по тексту. «Она была в ярости. Я делал заметки.» → Нет целевой эмоции.",
-		bold.Render("Гнев (Anger):") + " Раздражение, досада или враждебность\n«Мне это уже надоело.»",
-		bold.Render("Страх (Fear):") + " Беспокойство, тревога или испуг\n«Я боюсь, что они вернутся.»",
-		bold.Render("Радость (Joy):") + " Счастье, восторг или приятное облегчение\n«Как же здорово, что у нас получилось!»",
-		bold.Render("Печаль (Sadness):") + " Грусть, горе или разочарование\n«Я ужасно расстроен тем, что мы проиграли.»",
-		bold.Render("Удивление (Surprise):") + " Реакция на что-то неожиданное\n«Не могу поверить, что там было открыто!»",
+		bold.Render("Чья это эмоция и что в тексте на неё указывает?") + " Отмечайте эмоцию говорящего.",
+		"Для каждой метки найдите опору в словах, тоне или реакции говорящего. Эмоция может быть выражена косвенно. " +
+			"Одной темы, реакции другого человека или вашей собственной реакции как читателя недостаточно.",
+		"«Она была в ярости. Я делал заметки» → Нет целевой эмоции. Если клиент сломал устройство, " +
+			"это могло вызвать у автора раздражение или удивление, но в тексте должно быть что-то, что указывает на его реакцию.",
+		bold.Render("Гнев (Anger):") + " Раздражение, досада или враждебность. Критика или несогласие сами по себе не означают гнев.\n" +
+			"«Я не согласен с этой политикой» → Нет целевой эмоции.\n«Мне уже надоела эта политика» → Гнев.",
+		bold.Render("Страх (Fear):") + " Тревога, испуг или беспокойство о возможном исходе. Одной нерешительности недостаточно.\n" +
+			"«Не знаю, какой вариант выбрать» → Нет целевой эмоции.\n«Боюсь, что потеряю свои файлы» → Страх.",
+		bold.Render("Радость (Joy):") + " Счастье, восторг или приятное облегчение. Оценивайте положительные слова в контексте.\n" +
+			"«Отлично, наконец-то заработало!» → Радость.\n«Отлично, опять сломалось» → Гнев.",
+		bold.Render("Печаль (Sadness):") + " Грусть, горе или разочарование. Ищите признаки грусти или разочарования: самой неудачи недостаточно.\n" +
+			"«Звук пропал» → Нет целевой эмоции.\n«Я ужасно расстроен, что пропустил звонок» → Печаль.",
+		bold.Render("Удивление (Surprise):") + " Ищите реакцию говорящего или указание на то, что произошло не то, чего он ожидал.\n" +
+			"«Разъём сломался» → Нет целевой эмоции.\n«Я не мог поверить, что он сломался» → Удивление.\n" +
+			"«Всё прошло лучше, чем я ожидал!» может выражать радость и удивление, если текст даёт основания для обеих меток.",
 		bold.Render("Отмечайте все эмоции, для которых есть основания в тексте.") + " «Я в восторге от нашей победы, но волнуюсь перед финалом.» → Радость + Страх.",
-		bold.Render("Ищите признаки эмоции в словах или тоне.") + " Само по себе неприятное событие не означает, что выражена эмоция. «Мой поезд отменили.» → Нет целевой эмоции.",
-		bold.Render("Учитывайте сарказм в контексте.") + " «Отлично, опять сломалось.» → Гнев.",
-		bold.Render("Отмечайте неоднозначные случаи.") + " «Меня не переставало трясти.» Это может быть из-за страха, волнения или холода. Выберите наиболее обоснованный ответ и отметьте Needs review («Нужна проверка»). Этот флажок доступен только при рабочей разметке, после практики.",
+		"Хорошее, плохое или необычное событие само по себе не указывает на эмоцию говорящего. «Мой поезд отменили» → Нет целевой эмоции.",
+		bold.Render("Отметьте Needs review («Нужна проверка»), если другая обоснованная трактовка изменила бы набор меток.") +
+			" Например, «Меня не переставало трясти» может означать страх, волнение или холод. " +
+			"Если вы уверены, что ни одна метка не подходит, выберите No target emotion («Нет целевой эмоции») без флажка. " +
+			"Флажок Needs review доступен только при рабочей разметке, после практики.",
 	}
 	return strings.Join(blocks, "\n\n")
 }

@@ -6,10 +6,12 @@ summaries** and, if the pilot supports it, scale to **1,000 usable
 human-annotated summaries** for English Track A training.
 
 Label the presence of **anger, fear, joy, sadness, and surprise** independently
-using only the summary, which is also the text the model will receive. A
-summary can express multiple target emotions or none. Flag unclear summaries
-for review so ambiguity is distinct from a definite all-negative label. This
-task uses human annotation and does not include intensity ratings.
+using only the summary, which is also the text the model will receive. Label
+the speaker's emotion when wording, tone, or a reaction supports it. A summary
+can express multiple target emotions or none. Mark **Needs review** when a
+second reasonable reading would change the selected labels. If confident
+none apply, choose **No target emotion** without flagging it. This task uses
+human annotation and does not include intensity ratings.
 
 The [pinned English Track A release](../reports/results/sections/data.tex#L57)
 has 5,651 examples: 2,768 train, 116 development, and 2,767 test. The prepared
