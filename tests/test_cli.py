@@ -7,8 +7,6 @@ import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
-from zipfile import ZIP_DEFLATED, ZipFile
 
 import pandas as pd
 import pytest
@@ -119,29 +117,7 @@ def test_module_entry_point_from_outside_repository(tmp_path):
     assert result.stdout.startswith("emotion ")
 
 
-@pytest.fixture
-def webis_download(monkeypatch):
-    from emotion_detection.datasets import download
-
-    text = b'{"id":"sample","summary":"Example text"}\n'
-    buffer = io.BytesIO()
-    with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
-        archive.writestr(download.WEBIS_ARCHIVE_MEMBER, text)
-    payload = buffer.getvalue()
-    source = replace(
-        download._WEBIS_SOURCE,
-        sha256=hashlib.sha256(payload).hexdigest(),
-        resume_size=len(payload),
-    )
-    monkeypatch.setattr(download, "_WEBIS_SOURCE", source)
-    monkeypatch.setattr(download, "_WEBIS_JSON_SIZE", len(text))
-    monkeypatch.setattr(download, "_WEBIS_JSON_SHA256", hashlib.sha256(text).hexdigest())
-    return source, payload, text
-
-
-def test_download_all_acquires_raw_files_and_reuses_them(
-    tmp_path, monkeypatch, capsys, webis_download
-):
+def test_download_all_acquires_raw_files_and_reuses_them(tmp_path, monkeypatch, capsys):
     from emotion_detection.datasets import acquisition, download
 
     responses = {}
@@ -160,7 +136,15 @@ def test_download_all_acquires_raw_files_and_reuses_them(
         for source in sources:
             payload = f"synthetic contents of {source.relative_path}".encode()
             responses[source.url] = payload
-            pinned.append(replace(source, sha256=hashlib.sha256(payload).hexdigest()))
+            pinned.append(
+                replace(
+                    source,
+                    sha256=hashlib.sha256(payload).hexdigest(),
+                    resume_size=(
+                        len(payload) if source.resume_size is not None else None
+                    ),
+                )
+            )
         return tuple(pinned)
 
     track_a = reference_sources(download.get_reference_sources("a", "eng"))
@@ -172,31 +156,10 @@ def test_download_all_acquires_raw_files_and_reuses_them(
     monkeypatch.setattr(download, "get_crosslingual_sources", lambda _: track_c)
     goemotions_tsv = raw_sources(download._GOEMOTIONS_TSV_SOURCES)
     goemotions_annotations = raw_sources(download._GOEMOTIONS_ANNOTATION_SOURCES)
-    webis, archive_bytes, webis_text = webis_download
-    responses[webis.url] = archive_bytes
+    (webis,) = raw_sources((download._WEBIS_SOURCE,))
     monkeypatch.setattr(download, "_GOEMOTIONS_TSV_SOURCES", goemotions_tsv)
     monkeypatch.setattr(download, "_GOEMOTIONS_ANNOTATION_SOURCES", goemotions_annotations)
-    monkeypatch.setattr(
-        download, "_SEMEVAL_SIZES",
-        {item.relative_path: len(responses[item.url]) for item in track_a + track_b + track_c},
-    )
-    monkeypatch.setattr(
-        download, "_GOEMOTIONS_SIZES",
-        {item.relative_path: len(responses[item.url]) for item in goemotions_tsv + goemotions_annotations},
-    )
-
-    def forbidden(*args, **kwargs):
-        pytest.fail("No download expected")
-
-    command = ["data", "download", "--project-root", str(tmp_path), "--non-interactive"]
-    total = sum(map(len, responses.values())) + len(webis_text) + download._SPACE_BUFFER
-    monkeypatch.setattr(acquisition, "urlopen", forbidden)
-    monkeypatch.setattr(download.shutil, "disk_usage", lambda _: SimpleNamespace(free=total - 1))
-    assert main(command) == 2
-    assert f"need {total:,} bytes" in capsys.readouterr().err
-    assert not list(tmp_path.iterdir())
-    monkeypatch.setattr(download.shutil, "disk_usage", lambda _: SimpleNamespace(free=total))
-
+    monkeypatch.setattr(download, "_WEBIS_SOURCE", webis)
     def fetch(request, **_):
         response = io.BytesIO(responses[request.full_url])
         response.status = 200
@@ -205,6 +168,7 @@ def test_download_all_acquires_raw_files_and_reuses_them(
 
     monkeypatch.setattr(acquisition, "urlopen", fetch)
 
+    command = ["data", "download", "--project-root", str(tmp_path), "--non-interactive"]
     assert main(command) == 0
     raw = Path("data/raw")
     reference = raw / "reference_baselines" / download.DEFAULT_RELEASE
@@ -228,65 +192,19 @@ def test_download_all_acquires_raw_files_and_reuses_them(
     )
     expected[webis_archive] = responses[webis.url]
     expected[webis_archive.with_name(f"{webis_archive.name}.part.lock")] = b""
-    webis_json = webis_archive.with_name(download.WEBIS_ARCHIVE_MEMBER)
-    expected[webis_json] = webis_text
-    expected[webis_json.with_name(f"{webis_json.name}.part.lock")] = b""
     assert snapshot(tmp_path) == expected
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Existing raw files must not be downloaded again")
 
     monkeypatch.setattr(acquisition, "urlopen", forbidden)
-    monkeypatch.setattr(download.shutil, "disk_usage", lambda _: SimpleNamespace(free=0))
     assert main(command) == 0
     assert snapshot(tmp_path) == expected
-
-    invalid_json = b"?" * len(webis_text)
-    (tmp_path / webis_json).write_bytes(invalid_json)
-    assert main([*command, "--dataset", "webis"]) == 2
-    assert "Existing Webis JSON does not match" in capsys.readouterr().err
-    assert (tmp_path / webis_json).read_bytes() == invalid_json
 
     (tmp_path / webis_archive).write_bytes(b"invalid existing archive")
     assert main([*command, "--dataset", "webis"]) == 2
     assert "Checksum mismatch" in capsys.readouterr().err
     assert (tmp_path / webis_archive).read_bytes() == b"invalid existing archive"
-
-
-def test_webis_rechecks_space_and_cleans_failed_extraction(
-    tmp_path, monkeypatch, capsys, webis_download
-):
-    from emotion_detection.datasets import acquisition, download
-
-    _, payload, text = webis_download
-    archive, _ = download.webis_archive(tmp_path)
-    archive.parent.mkdir(parents=True)
-    archive.write_bytes(payload)
-    destination = archive.with_name(download.WEBIS_ARCHIVE_MEMBER)
-    required = len(text) + download._SPACE_BUFFER
-    free = iter((required, required - 1))
-    monkeypatch.setattr(download.shutil, "disk_usage", lambda _: SimpleNamespace(free=next(free)))
-
-    def forbidden(*args, **kwargs):
-        pytest.fail("The verified archive should be reused")
-
-    monkeypatch.setattr(acquisition, "urlopen", forbidden)
-    command = [
-        "data", "download", "--dataset", "webis", "--project-root", str(tmp_path),
-        "--non-interactive",
-    ]
-    assert main(command) == 2
-    assert f"need {required:,} bytes" in capsys.readouterr().err
-    assert not destination.exists()
-
-    monkeypatch.setattr(download.shutil, "disk_usage", lambda _: SimpleNamespace(free=required))
-    monkeypatch.setattr(download, "_WEBIS_JSON_SHA256", "0" * 64)
-    assert main(command) == 2
-    assert "Checksum mismatch for the extracted Webis JSON" in capsys.readouterr().err
-    assert not destination.exists()
-    assert not list(archive.parent.glob("*.part"))
-    assert archive.read_bytes() == payload
-
-    monkeypatch.setattr(download, "_WEBIS_JSON_SHA256", hashlib.sha256(text).hexdigest())
-    assert main(command) == 0
-    assert destination.read_bytes() == text
 
 
 def test_prepare_and_check_commands(local_reference, capsys):

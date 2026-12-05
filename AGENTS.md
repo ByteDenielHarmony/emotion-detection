@@ -24,10 +24,9 @@
   epoch history, metadata, and saved development/test reports. It must not train,
   load a model, download, or evaluate. Do not advertise evaluation/prediction
   CLI commands until implemented.
-- `data download` checks free space before acquiring pinned raw files for English
-  SemEval reference A/B/C, GoEmotions, and Webis-TLDR-17 by default. It retains the
-  verified Webis ZIP and extracts its JSON next to it. It does not prepare
-  datasets or generate project-specific splits.
+- `data download` verifies pinned raw files for English SemEval reference A/B/C,
+  GoEmotions, and Webis-TLDR-17 by default. It leaves Webis archived and does not
+  prepare datasets or generate project-specific splits.
 - Track A reference manifests cover 28 languages (84 pinned source files). Use
   `available_reference_languages(track=...)` for discovery, not duplicated CLI
   lists or an assumed common language set across tracks. C discovery lists target

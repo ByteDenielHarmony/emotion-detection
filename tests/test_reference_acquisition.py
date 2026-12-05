@@ -499,7 +499,7 @@ def test_webis_rejects_a_concurrent_writer(resumable_archive):
     source, payload, destination, partial = resumable_archive
     partial.write_bytes(payload[:3])
     with (
-        acquisition.lock_partial_file(partial),
+        acquisition._lock_partial_download(partial),
         pytest.raises(acquisition.AcquisitionError, match="Another process"),
     ):
         acquisition.download_source(source, destination)
