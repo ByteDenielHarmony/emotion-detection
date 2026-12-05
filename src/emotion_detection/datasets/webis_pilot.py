@@ -17,6 +17,7 @@ from zipfile import BadZipFile, ZipFile
 
 from emotion_detection.datasets.acquisition import (
     AcquisitionError,
+    RawSource,
     read_source,
     verify_source,
 )
@@ -29,6 +30,7 @@ from emotion_detection.datasets.sources import (
 )
 
 ARCHIVE_MEMBER = 'corpus-webis-tldr-17.json'
+WEBIS_ID_PREFIX = 'webis-tldr-17-'
 BROAD_COUNT = 50
 PER_EMOTION_COUNT = 10
 SUBREDDIT_CAP = 5
@@ -65,6 +67,13 @@ SUBREDDITS = {
 
 
 @dataclass(frozen=True)
+class DrawGroup:
+    emotion_hint: str | None
+    subreddits: tuple[str, ...]
+    count: int
+
+
+@dataclass(frozen=True)
 class SelectedSummary:
     archive_row: int
     source_id: str
@@ -75,7 +84,7 @@ class SelectedSummary:
     @property
     def id(self) -> str:
         # Source IDs are bare Reddit IDs; archive row also distinguishes namespaces.
-        return f'webis-tldr-17-{self.archive_row}'
+        return f'{WEBIS_ID_PREFIX}{self.archive_row}'
 
 
 def _text_key(text: str) -> str:
@@ -95,6 +104,18 @@ def _track_a_overlap_keys(project_root: Path) -> tuple[set[str], dict[str, str]]
         keys.update(_text_key(text) for text in read_source(path, source)['text'])
         hashes[source.split] = source.sha256
     return keys, hashes
+
+
+def verified_webis_inputs(
+    project_root: Path,
+) -> tuple[Path, RawSource, set[str], dict[str, str]]:
+    """Verify local archives and return the Track A exclusion keys and source hashes."""
+    archive, source = webis_archive(project_root)
+    if not archive.is_file():
+        raise ValueError('Missing Webis ZIP; run emotion data download --dataset webis')
+    excluded, track_a_hashes = _track_a_overlap_keys(project_root)
+    verify_source(archive, source)
+    return archive, source, excluded, track_a_hashes
 
 
 def _archive_rows(archive: Path) -> Iterator[tuple[int, dict]]:
@@ -118,7 +139,12 @@ def _archive_rows(archive: Path) -> Iterator[tuple[int, dict]]:
 
 
 def _eligible_rows(
-    archive: Path, excluded: set[str], rng: Random, counts: Counter[str]
+    archive: Path,
+    excluded: set[str],
+    rng: Random,
+    counts: Counter[str],
+    drawn_rows: frozenset[int],
+    drawn_keys: set[bytes],
 ) -> Iterator[tuple[int, str, str, str, bytes, int]]:
     for number, row in _archive_rows(archive):
         counts['archive_rows'] += 1
@@ -149,12 +175,20 @@ def _eligible_rows(
         counts['eligible_before_deduplication'] += 1
         community = subreddit.strip().lower()
         digest = hashlib.sha256(key.encode('utf-8')).digest()
+        if number in drawn_rows:
+            drawn_keys.add(digest)
         yield number, source_id, community, text, digest, rng.getrandbits(63)
 
 
-def _index_archive(
-    pool: sqlite3.Connection, archive: Path, excluded: set[str], rng: Random
+def index_archive(
+    pool: sqlite3.Connection,
+    archive: Path,
+    excluded: set[str],
+    rng: Random,
+    *,
+    drawn_rows: frozenset[int] = frozenset(),
 ) -> Counter[str]:
+    """Index the archive without showing text; exclude previously drawn summaries."""
     # Keep only candidate fields on disk; the original JSONL is never extracted.
     pool.execute("""
         CREATE TABLE candidates (
@@ -167,13 +201,20 @@ def _index_archive(
         )
     """)
     counts: Counter[str] = Counter()
+    drawn_keys: set[bytes] = set()
     pool.executemany(
         'INSERT INTO candidates VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(text_key) DO NOTHING',
-        _eligible_rows(archive, excluded, rng, counts),
+        _eligible_rows(archive, excluded, rng, counts, drawn_rows, drawn_keys),
     )
     unique_count = pool.total_changes
-    counts['unique_eligible'] = unique_count
     counts['duplicates_removed'] = counts['eligible_before_deduplication'] - unique_count
+    if drawn_rows:
+        # A previous draw may reference a later copy of a normalized summary.
+        pool.executemany(
+            'DELETE FROM candidates WHERE text_key = ?', ((key,) for key in drawn_keys)
+        )
+        counts['previously_drawn_removed'] = pool.total_changes - unique_count
+    counts['unique_eligible'] = unique_count - counts['previously_drawn_removed']
     pool.execute('CREATE INDEX by_rank ON candidates (rank, archive_row)')
     pool.execute('CREATE INDEX by_subreddit ON candidates (subreddit, rank, archive_row)')
     return counts
@@ -181,51 +222,60 @@ def _index_archive(
 
 def _draw(
     pool: sqlite3.Connection,
-    count: int,
-    emotion_hint: str | None,
+    group: DrawGroup,
     picked_rows: set[int],
     subreddit_counts: Counter[str],
+    max_per_subreddit: int,
 ) -> list[SelectedSummary]:
-    subreddits = SUBREDDITS[emotion_hint] if emotion_hint is not None else ()
     query = 'SELECT archive_row, source_id, subreddit, text FROM candidates'
-    if subreddits:
-        placeholders = ', '.join('?' for _ in subreddits)
+    if group.subreddits:
+        placeholders = ', '.join('?' for _ in group.subreddits)
         query += f' WHERE subreddit IN ({placeholders})'
     picked = []
-    with closing(pool.execute(query + ' ORDER BY rank, archive_row', subreddits)) as rows:
+    query += ' ORDER BY rank, archive_row'
+    with closing(pool.execute(query, group.subreddits)) as rows:
         for number, source_id, subreddit, text in rows:
-            if number in picked_rows or subreddit_counts[subreddit] >= SUBREDDIT_CAP:
+            if number in picked_rows or subreddit_counts[subreddit] >= max_per_subreddit:
                 continue
-            summary = SelectedSummary(number, source_id, subreddit, text, emotion_hint)
+            summary = SelectedSummary(
+                number, source_id, subreddit, text, group.emotion_hint
+            )
             picked.append(summary)
             picked_rows.add(number)
             subreddit_counts[subreddit] += 1
-            if len(picked) == count:
+            if len(picked) == group.count:
                 return picked
-    group = emotion_hint if emotion_hint is not None else 'broad'
+    name = group.emotion_hint or 'broad'
     raise ValueError(
-        f'Only {len(picked)}/{count} eligible summaries for the {group} draw'
+        f'Only {len(picked)}/{group.count} eligible summaries for the {name} draw'
     )
 
 
-def _select(pool: sqlite3.Connection, rng: Random) -> list[SelectedSummary]:
+def select_summaries(
+    pool: sqlite3.Connection,
+    rng: Random,
+    groups: tuple[DrawGroup, ...],
+    *,
+    max_per_subreddit: int,
+) -> list[SelectedSummary]:
+    """Fill all quotas in order, enforcing a cap across the entire batch."""
     picked_rows: set[int] = set()
     subreddit_counts: Counter[str] = Counter()
     selected = []
-    for emotion in ENGLISH_LABELS:
+    for group in groups:
         selected.extend(
-            _draw(pool, PER_EMOTION_COUNT, emotion, picked_rows, subreddit_counts)
+            _draw(pool, group, picked_rows, subreddit_counts, max_per_subreddit)
         )
-    selected.extend(_draw(pool, BROAD_COUNT, None, picked_rows, subreddit_counts))
     rng.shuffle(selected)
     return selected
 
 
-def _write_pilot(
-    directory: Path, selected: list[SelectedSummary], provenance: dict
+def write_selection(
+    directory: Path, filename: str, selected: list[SelectedSummary], provenance: dict
 ) -> None:
+    """Write the blind annotation CSV and separate coordinator metadata."""
     directory.mkdir()
-    with (directory / 'pilot-100.csv').open('x', encoding='utf-8', newline='') as stream:
+    with (directory / filename).open('x', encoding='utf-8', newline='') as stream:
         writer = csv.writer(stream, lineterminator='\n')
         writer.writerow(['id', 'text'])
         writer.writerows((row.id, row.text) for row in selected)
@@ -249,19 +299,22 @@ def build_pilot(project_root: Path, output: Path, *, seed: int) -> None:
     """Create both pilot files from pinned local sources, with no text in logs."""
     if output.exists() or output.is_symlink():
         raise FileExistsError(f'Output directory already exists: {output}')
-    archive, source = webis_archive(project_root)
-    if not archive.is_file():
-        raise ValueError('Missing Webis ZIP; run emotion data download --dataset webis')
-    excluded, track_a_hashes = _track_a_overlap_keys(project_root)
-    verify_source(archive, source)
+    archive, source, excluded, track_a_hashes = verified_webis_inputs(project_root)
     rng = Random(seed)
+    targeted = tuple(
+        DrawGroup(emotion, SUBREDDITS[emotion], PER_EMOTION_COUNT)
+        for emotion in ENGLISH_LABELS
+    )
+    groups = (*targeted, DrawGroup(None, (), BROAD_COUNT))
 
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix='.webis-pilot-', dir=output.parent) as temp:
         scratch = Path(temp)
         with closing(sqlite3.connect(scratch / 'pool.sqlite3')) as pool, pool:
-            counts = _index_archive(pool, archive, excluded, rng)
-            selected = _select(pool, rng)
+            counts = index_archive(pool, archive, excluded, rng)
+            selected = select_summaries(
+                pool, rng, groups, max_per_subreddit=SUBREDDIT_CAP
+            )
         provenance = {
             'webis': {
                 'doi': source.repository,
@@ -282,7 +335,7 @@ def build_pilot(project_root: Path, output: Path, *, seed: int) -> None:
             'counts': counts,
         }
         staged = scratch / 'pilot'
-        _write_pilot(staged, selected, provenance)
+        write_selection(staged, 'pilot-100.csv', selected, provenance)
         staged.rename(output)
 
 

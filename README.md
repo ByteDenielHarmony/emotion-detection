@@ -159,6 +159,25 @@ The sampler streams the pinned ZIP and uses fixed subreddit pools and a seeded
 random draw. Give annotators only `pilot-100.csv`; `selection.json` contains the
 sampling groups and source IDs for the coordinator.
 
+For the first enrichment round, use the same verified Webis and SemEval files:
+
+```bash
+uv run --locked python -m emotion_detection.datasets.webis_draw \
+  --config configs/webis/round-01.toml data/processed/webis-tldr-17/round-01
+```
+
+Use a new TOML file and output directory name for each round. The file sets the
+seed, the cap per subreddit for the whole batch, the broad quota, and each
+emotion group's subreddit names and quota. Groups are drawn in file order,
+then the broad sample. If a quota cannot be met, no batch is published.
+
+The sampler uses a single ID log at
+`data/processed/webis-tldr-17/drawn-ids.sqlite3`. It excludes the frozen pilot
+and all previous draws, even items discarded after annotation. Keep that log
+when moving the workflow to another machine. The finished CSV (e.g.,
+`webis-round-01.csv`) contains `id,text`; add `translated_text` for Russian
+translations after selection. Keep `selection.json` with the coordinator.
+
 ### Prepare and check data
 
 ```bash
