@@ -219,13 +219,15 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Project datasets: retain placeholders and the frozen annotation inputs
+# Project datasets: retain placeholders, frozen annotation inputs, and draw history
 /data/**
 !/data/**/
 !/data/**/.gitkeep
 !/data/annotation/track-a/README.md
 !/data/annotation/track-a/webis-pilot-v1.csv
 !/data/annotation/track-a/training-pack-v2.csv
+!/data/processed/webis-tldr-17/drawn-ids.sqlite3
+!/data/processed/webis-tldr-17/round-01/webis-round-01.csv
 
 # Experiment outputs: retain directory placeholders, not generated contents
 /output/**

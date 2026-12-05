@@ -1,3 +1,5 @@
 # Preserve the frozen annotator inputs byte for byte, including source whitespace.
 /data/annotation/track-a/webis-pilot-v1.csv -text -whitespace
 /data/annotation/track-a/training-pack-v2.csv -text
+/data/processed/webis-tldr-17/round-01/webis-round-01.csv -text -whitespace
+/data/processed/webis-tldr-17/drawn-ids.sqlite3 binary
