@@ -25,7 +25,8 @@ into live annotation.
 ## Input files
 
 - **Live subset:** A UTF-8 CSV with `id,text` columns. IDs must be unique and
-  nonempty. The app displays only the `text` field.
+  nonempty. Add an optional `translated_text` column for a translation of each
+  summary. Blank translations are allowed.
 - **Training pack:** Your coordinator supplies a local UTF-8 CSV with this
   header:
 
@@ -39,6 +40,7 @@ into live annotation.
   and include several multi-emotion and all-negative cases. Keep live pilot
   summaries, development items, and test items out of the training pack. The
   app validates the CSV structure; the coordinator verifies source provenance.
+  `translated_text` is also optional for practice items.
 
 See the [frozen Track A annotation inputs](../../data/annotation/track-a/)
 for the pilot, training pack, and runnable commands.
@@ -75,6 +77,10 @@ narrower windows. The minimum terminal size is **36 columns × 14 rows**.
 - **Tab** or **Shift+Tab** switches panes. In the reading pane, **↑/↓** scrolls
   and **Home/End** jumps to the beginning or end. **Page Up/Page Down** scrolls
   the text from either pane.
+- When a translation is supplied, **t** switches between it and the original.
+  Each item opens with the original. Press **c** to copy the full text of the
+  displayed version. If the native clipboard is unavailable, copying requires
+  a terminal that allows clipboard writes (OSC 52).
 - The annotation view shows guidelines inline when there is room. Press **g**
   to open the full guide and **g** or **Esc** to return to the same draft.
 - During practice, **e** opens all 15 worked examples in a scrollable document;
@@ -106,7 +112,9 @@ The app defaults to the OS user configuration directory under `track-a-annotator
 
 The app keeps each annotator's shuffled order and practice progress locally. Keep
 the state directory intact while annotating. Use a distinct subset filename for
-each new batch; a changed CSV with the same subset name cannot resume the old
-session. Editing or replacing the training pack starts new practice progress.
+each new batch. Adding or changing only `translated_text` preserves live progress.
+If an older session rejects an updated CSV, open live annotation once with the
+original CSV to update its saved fingerprint, then reopen with the translated
+version. Editing or replacing the training pack starts new practice progress.
 
 Run the synthetic tests with `go test ./...` from this directory.

@@ -118,9 +118,20 @@ var annotationHeader = append(append([]string{"id"}, emotions[:]...), "needs_rev
 var timingHeader = []string{"started_at_utc", "ended_at_utc", "elapsed_seconds", "submitted"}
 
 type savedOrder struct {
-	Annotator   string   `json:"annotator"`
-	Fingerprint string   `json:"fingerprint"`
-	IDs         []string `json:"ids"`
+	Annotator         string   `json:"annotator"`
+	Fingerprint       string   `json:"fingerprint"`
+	SourceFingerprint string   `json:"source_fingerprint,omitempty"`
+	IDs               []string `json:"ids"`
+}
+
+func (s savedOrder) matches(input subset) bool {
+	if s.SourceFingerprint != "" {
+		return s.SourceFingerprint == input.sourceDigest
+	}
+	// Legacy sessions saved the raw CSV hash. Some original CSVs can be
+	// reconstructed exactly by removing the translation column.
+	return s.Fingerprint == input.digest ||
+		(input.sourceDigest != "" && s.Fingerprint == input.sourceDigest)
 }
 
 type liveSession struct {
@@ -172,7 +183,10 @@ func loadLive(stateDir, subsetName, name string, input subset) (*liveSession, er
 		if rows != nil {
 			return nil, fmt.Errorf("the saved CSV exists but %s is missing", orderPath)
 		}
-		saved = savedOrder{Annotator: name, Fingerprint: input.digest, IDs: make([]string, len(input.samples))}
+		saved = savedOrder{
+			Annotator: name, Fingerprint: input.digest, SourceFingerprint: input.sourceDigest,
+			IDs: make([]string, len(input.samples)),
+		}
 		for i, item := range input.samples {
 			saved.IDs[i] = item.id
 		}
@@ -186,7 +200,7 @@ func loadLive(stateDir, subsetName, name string, input subset) (*liveSession, er
 			return nil, fmt.Errorf("save shuffle order: %w", err)
 		}
 	}
-	if saved.Annotator != name || saved.Fingerprint != input.digest {
+	if saved.Annotator != name || !saved.matches(input) {
 		return nil, fmt.Errorf("annotator or subset differs from the saved session in %s", dir)
 	}
 	if len(saved.IDs) != len(input.samples) || len(rows) > len(saved.IDs) {
@@ -212,6 +226,12 @@ func loadLive(stateDir, subsetName, name string, input subset) (*liveSession, er
 			if !isBinary(value) {
 				return nil, fmt.Errorf("non-binary label or review flag at data record %d in %s", i+1, session.path)
 			}
+		}
+	}
+	if saved.SourceFingerprint == "" && input.sourceDigest != "" {
+		saved.SourceFingerprint = input.sourceDigest
+		if err := writeJSON(orderPath, saved); err != nil {
+			return nil, fmt.Errorf("save source fingerprint: %w", err)
 		}
 	}
 	session.rows = rows

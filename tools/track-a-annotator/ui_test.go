@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -105,7 +107,7 @@ func TestGuidelinesUseSpareAnnotationSpace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.live = &liveSession{order: []sample{{"1", "A short source text."}}}
+	m.live = &liveSession{order: []sample{{id: "1", text: "A short source text."}}}
 	m.show(liveScreen)
 	for _, width := range []int{80, 120} {
 		resize(m, width, 28)
@@ -133,6 +135,57 @@ func TestGuidelinesUseSpareAnnotationSpace(t *testing.T) {
 	}
 }
 
+func TestTranslationAndCopyUseTheDisplayedText(t *testing.T) {
+	dir := t.TempDir()
+	m, err := newApp(dir, testPack(t, dir), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := "First English line\n" + strings.Repeat("More English text.\n", 20)
+	translation := "Primera línea en español\n" + strings.Repeat("Más texto en español.\n", 20)
+	m.live = &liveSession{
+		path: filepath.Join(dir, "annotations.csv"),
+		order: []sample{
+			{id: "1", text: original, translation: translation},
+			{id: "2", text: "Untranslated summary"},
+		},
+	}
+	var copies []string
+	m.writeClipboard = func(text string) error {
+		copies = append(copies, text)
+		return nil
+	}
+	m.show(liveScreen)
+	resize(m, 36, 14)
+	toggleControl(m, 0)
+	press(m, tea.KeyPgDown, tea.KeyTab, 'c')
+	top, draft := m.body.top, m.controls
+	press(m, 't', 'c')
+	frame := ansi.Strip(m.View().Content)
+	if m.body.top != 0 || !strings.Contains(frame, "Translation (t Original, c Copy)") ||
+		!strings.Contains(frame, "Primera línea en español") || strings.Contains(frame, "English") {
+		t.Fatal("translation did not replace the original in the reading pane")
+	}
+	assertFrameSize(t, m)
+	if len(copies) != 2 || copies[0] != original || copies[1] != translation {
+		t.Fatal("copy did not use the full text of the currently displayed version")
+	}
+	press(m, 't')
+	if m.body.top != top || m.controls != draft || m.body.content != original {
+		t.Fatal("returning to the original changed the draft or reading position")
+	}
+	press(m, 't', tea.KeyEnter, 't')
+	if len(m.live.rows) != 1 || m.translated || m.body.content != "Untranslated summary" ||
+		strings.Contains(ansi.Strip(m.View().Content), "t Translation") {
+		t.Fatal("the translation toggle did not reset or hide for the next untranslated item")
+	}
+	m.writeClipboard = func(string) error { return errors.New("no native clipboard") }
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'c'})
+	if cmd == nil || cmd() != tea.SetClipboard("Untranslated summary")() {
+		t.Fatal("native clipboard failure did not fall back to the terminal clipboard")
+	}
+}
+
 func TestScreensFitSupportedTerminalSizes(t *testing.T) {
 	t.Setenv("LC_ALL", "C")
 	dir := t.TempDir()
@@ -142,7 +195,7 @@ func TestScreensFitSupportedTerminalSizes(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.live = &liveSession{order: []sample{
-		{"invisible-source-id", strings.Repeat("Wide words and emoji 👩🏽‍💻 日本語. ", 25)},
+		{id: "invisible-source-id", text: strings.Repeat("Wide words and emoji 👩🏽‍💻 日本語. ", 25)},
 	}}
 	m.live.path = "/output/" + strings.Repeat("long directory/", 22) + "result.csv"
 	m.practice.Answers = make([]labels, len(pack.practiceIDs))
@@ -222,7 +275,7 @@ func TestAllMissedReviewAndCompletionPathScroll(t *testing.T) {
 	}
 	m.live = &liveSession{
 		path:  "/annotation/" + strings.Repeat("my directory/", 30) + "the-final-file.csv",
-		order: []sample{{"1", "Done"}},
+		order: []sample{{id: "1", text: "Done"}},
 		rows:  [][]string{{"1"}},
 	}
 	m.show(doneScreen)

@@ -24,8 +24,9 @@ reference data retain 2,762 training examples after overlap removal; adding
   subreddit pools, with at most five summaries per subreddit across the pilot.
   Treat subreddit as a sampling hint. Do not inspect summaries or use emotion
   words to decide which ones to draw. Record the rules, seed, and source IDs.
-- Give annotators a CSV with stable `id` and `text` columns. Show only the
-  summary text, without the full post, author name, or sampling cues.
+- Give annotators a CSV with stable `id` and `text` columns and an optional
+  `translated_text` column. Show the summary or its translation, without the
+  full post, author name, or sampling cues.
 
 ## 2. Train annotators with the terminal app
 

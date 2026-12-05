@@ -8,6 +8,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/atotto/clipboard"
 )
 
 type screen int
@@ -51,6 +52,9 @@ type app struct {
 	notice         uiNotice
 	nameInput      textinput.Model
 	body           scrollArea
+	alternate      scrollArea
+	translated     bool
+	writeClipboard func(string) error
 	examples       scrollArea
 	guidelines     scrollArea
 	glyphs         uiGlyphs
@@ -65,14 +69,15 @@ type uiNotice struct {
 
 func newApp(stateDir string, pack trainingPack, batch *liveBatch) (*app, error) {
 	m := &app{
-		stateDir:     stateDir,
-		practicePath: filepath.Join(stateDir, "practice-"+pack.digest+".json"),
-		batch:        batch,
-		pack:         pack,
-		width:        80,
-		height:       24,
-		nameInput:    textinput.New(),
-		glyphs:       terminalGlyphs(),
+		stateDir:       stateDir,
+		practicePath:   filepath.Join(stateDir, "practice-"+pack.digest+".json"),
+		batch:          batch,
+		pack:           pack,
+		width:          80,
+		height:         24,
+		nameInput:      textinput.New(),
+		glyphs:         terminalGlyphs(),
+		writeClipboard: clipboard.WriteAll,
 	}
 	m.nameInput.CharLimit = 64
 	m.nameInput.Prompt = ""
@@ -119,6 +124,13 @@ func (m *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if key == "q" && m.screen != nameScreen {
 			return m, tea.Quit
+		}
+		if key == "c" && (m.screen == practiceScreen || m.screen == liveScreen) {
+			text := m.body.content
+			if err := m.writeClipboard(text); err != nil {
+				return m, tea.SetClipboard(text)
+			}
+			return m, nil
 		}
 		if m.handleKey(key) {
 			return m, nil
@@ -279,23 +291,29 @@ func (m *app) show(next screen) {
 	m.screen = next
 	m.clearNotice()
 	m.body = scrollArea{}
+	m.alternate = scrollArea{}
+	m.translated = false
 	switch next {
 	case practiceScreen:
 		id := m.practice.Pending[len(m.practice.Answers)]
-		m.controls = annotationControls{}
-		m.body.setContent(displayText(m.pack.practice[id].text))
+		m.showSample(m.pack.practice[id].sample)
 	case reviewScreen:
 		m.feedback, m.retry = m.practice.review(m.pack)
 		m.reviewAll = false
 		m.body.setContent(m.reviewDocument())
 	case liveScreen:
-		m.controls = annotationControls{}
-		m.body.setContent(displayText(m.live.order[len(m.live.rows)].text))
+		m.showSample(m.live.order[len(m.live.rows)])
 	case doneScreen:
 		m.body.setContent(m.completionDocument())
 		m.body.wrapPath = true
 		m.body.centerBefore = 6
 	}
+}
+
+func (m *app) showSample(item sample) {
+	m.controls = annotationControls{}
+	m.body.setContent(displayText(item.text))
+	m.alternate.setContent(item.translation)
 }
 
 func (m *app) setNotice(message string, warning bool) {
