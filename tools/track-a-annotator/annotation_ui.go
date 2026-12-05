@@ -166,7 +166,7 @@ func (m *app) workspace(width, height int) []string {
 			text := m.readingPane(left-4, height-2)
 			controls := append(m.controlLines(right-4, true), "", muted.Render(m.controls.status()))
 			if guide := m.guidelinesPreview(min(92, right-4), height-2-len(controls)-2); len(guide) > 0 {
-				controls = append(controls, "", m.glyphs.paneTitle("Guidelines", right-4, false))
+				controls = append(controls, "", m.glyphs.paneTitle(m.guidelinesHeading(), right-4, false))
 				controls = append(controls, guide...)
 			}
 			return joinPanes(
@@ -223,13 +223,13 @@ func (m *app) stackedReading(title string, width, height int, bordered bool) []s
 	if bordered {
 		lines := m.glyphs.panel(title, width, readingRows+frameRows, m.controls.reading, text)
 		if len(guide) > 0 {
-			lines = append(lines, m.glyphs.panel("Guidelines", width, len(guide)+frameRows, false, guide)...)
+			lines = append(lines, m.glyphs.panel(m.guidelinesHeading(), width, len(guide)+frameRows, false, guide)...)
 		}
 		return lines
 	}
 	lines := append([]string{m.glyphs.paneTitle(title, width, m.controls.reading)}, text...)
 	if len(guide) > 0 {
-		lines = append(lines, m.glyphs.paneTitle("Guidelines", width, false))
+		lines = append(lines, m.glyphs.paneTitle(m.guidelinesHeading(), width, false))
 		lines = append(lines, guide...)
 	}
 	return lines

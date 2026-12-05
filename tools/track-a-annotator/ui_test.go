@@ -107,7 +107,9 @@ func TestGuidelinesUseSpareAnnotationSpace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.live = &liveSession{order: []sample{{id: "1", text: "A short source text."}}}
+	m.live = &liveSession{order: []sample{
+		{id: "1", text: "A short source text.", translation: "Короткий перевод."},
+	}}
 	m.show(liveScreen)
 	for _, width := range []int{80, 120} {
 		resize(m, width, 28)
@@ -116,6 +118,14 @@ func TestGuidelinesUseSpareAnnotationSpace(t *testing.T) {
 		if !strings.Contains(frame, "Who to label:") || !strings.Contains(frame, "A short source text.") {
 			t.Fatalf("the %d-column annotation view did not show the guide alongside the source", width)
 		}
+		press(m, 't')
+		assertFrameSize(t, m)
+		frame = ansi.Strip(m.View().Content)
+		if !strings.Contains(frame, "Чью эмоцию отмечать:") || !strings.Contains(frame, "Короткий перевод.") ||
+			strings.Contains(frame, "Who to label:") {
+			t.Fatalf("the %d-column annotation view did not switch the inline guide to Russian", width)
+		}
+		press(m, 't')
 	}
 	resize(m, 36, 14)
 	frame := ansi.Strip(m.View().Content)
@@ -129,8 +139,27 @@ func TestGuidelinesUseSpareAnnotationSpace(t *testing.T) {
 	if m.screen != guidelinesScreen || !strings.Contains(ansi.Strip(m.View().Content), "Who to label:") {
 		t.Fatal("the full guide was inaccessible from compact live annotation")
 	}
+	press(m, tea.KeyEnd)
+	englishTop := m.currentGuidelines().top
+	press(m, tea.KeyEscape, 't', 'g')
+	assertFrameSize(t, m)
+	frame = ansi.Strip(m.View().Content)
+	if m.screen != guidelinesScreen || !strings.Contains(frame, "Чью эмоцию отмечать:") ||
+		strings.Contains(frame, "Who to label:") || m.currentGuidelines().top != 0 {
+		t.Fatal("the full Russian guide did not open at the beginning")
+	}
+	press(m, tea.KeyEnd)
+	russianTop := m.currentGuidelines().top
+	press(m, tea.KeyEscape, 't', 'g')
+	if englishTop == 0 || m.currentGuidelines().top != englishTop {
+		t.Fatal("switching languages lost the English guide position")
+	}
+	press(m, tea.KeyEscape, 't', 'g')
+	if russianTop == 0 || m.currentGuidelines().top != russianTop {
+		t.Fatal("switching languages lost the Russian guide position")
+	}
 	press(m, tea.KeyEscape)
-	if m.screen != liveScreen || !m.controls.needsReview || m.controls.focused != reviewControl {
+	if m.screen != liveScreen || !m.translated || !m.controls.needsReview || m.controls.focused != reviewControl {
 		t.Fatal("returning from the guide discarded the live draft")
 	}
 }

@@ -42,24 +42,25 @@ type app struct {
 	liveEnd      time.Time
 	startingRows int
 
-	screen         screen
-	documentReturn screen
-	controls       annotationControls
-	controlColumns int
-	retry          practiceState
-	feedback       []practiceFeedback
-	reviewAll      bool
-	notice         uiNotice
-	nameInput      textinput.Model
-	body           scrollArea
-	alternate      scrollArea
-	translated     bool
-	writeClipboard func(string) error
-	examples       scrollArea
-	guidelines     scrollArea
-	glyphs         uiGlyphs
-	view           tea.View
-	width, height  int
+	screen            screen
+	documentReturn    screen
+	controls          annotationControls
+	controlColumns    int
+	retry             practiceState
+	feedback          []practiceFeedback
+	reviewAll         bool
+	notice            uiNotice
+	nameInput         textinput.Model
+	body              scrollArea
+	alternate         scrollArea
+	translated        bool
+	writeClipboard    func(string) error
+	examples          scrollArea
+	guidelines        scrollArea
+	russianGuidelines scrollArea
+	glyphs            uiGlyphs
+	view              tea.View
+	width, height     int
 }
 
 type uiNotice struct {
@@ -85,6 +86,7 @@ func newApp(stateDir string, pack trainingPack, batch *liveBatch) (*app, error) 
 	m.nameInput.SetStyles(textinput.Styles{})
 	m.examples.setContent(m.examplesDocument())
 	m.guidelines.setContent(guidelinesDocument())
+	m.russianGuidelines.setContent(russianGuidelinesDocument())
 	found, err := readJSON(filepath.Join(stateDir, "profile.json"), &m.profile)
 	if err != nil {
 		return nil, err
@@ -152,7 +154,7 @@ func (m *app) handleKey(key string) bool {
 		m.referenceKey(key, "e", &m.examples)
 		return true
 	case guidelinesScreen:
-		m.referenceKey(key, "g", &m.guidelines)
+		m.referenceKey(key, "g", m.currentGuidelines())
 		return true
 	}
 	if m.notice.text.content != "" {

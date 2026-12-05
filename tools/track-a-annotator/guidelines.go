@@ -22,12 +22,42 @@ func guidelinesDocument() string {
 	return strings.Join(blocks, "\n\n")
 }
 
+func russianGuidelinesDocument() string {
+	blocks := []string{
+		bold.Render("Чью эмоцию отмечать:") + " Определяйте эмоцию говорящего по тексту. «Она была в ярости. Я делал заметки.» → Нет целевой эмоции.",
+		bold.Render("Гнев (Anger):") + " Раздражение, досада или враждебность\n«Мне это уже надоело.»",
+		bold.Render("Страх (Fear):") + " Беспокойство, тревога или испуг\n«Я боюсь, что они вернутся.»",
+		bold.Render("Радость (Joy):") + " Счастье, восторг или приятное облегчение\n«Как же здорово, что у нас получилось!»",
+		bold.Render("Печаль (Sadness):") + " Грусть, горе или разочарование\n«Я ужасно расстроен тем, что мы проиграли.»",
+		bold.Render("Удивление (Surprise):") + " Реакция на что-то неожиданное\n«Не могу поверить, что там было открыто!»",
+		bold.Render("Отмечайте все эмоции, для которых есть основания в тексте.") + " «Я в восторге от нашей победы, но волнуюсь перед финалом.» → Радость + Страх.",
+		bold.Render("Ищите признаки эмоции в словах или тоне.") + " Само по себе неприятное событие не означает, что выражена эмоция. «Мой поезд отменили.» → Нет целевой эмоции.",
+		bold.Render("Учитывайте сарказм в контексте.") + " «Отлично, опять сломалось.» → Гнев.",
+		bold.Render("Отмечайте неоднозначные случаи.") + " «Меня не переставало трясти.» Это может быть из-за страха, волнения или холода. Выберите наиболее обоснованный ответ и отметьте Needs review («Нужна проверка»). Этот флажок доступен только при рабочей разметке, после практики.",
+	}
+	return strings.Join(blocks, "\n\n")
+}
+
+func (m *app) currentGuidelines() *scrollArea {
+	if m.translated {
+		return &m.russianGuidelines
+	}
+	return &m.guidelines
+}
+
+func (m *app) guidelinesHeading() string {
+	if m.translated {
+		return "Рекомендации"
+	}
+	return "Guidelines"
+}
+
 // Show only whole paragraphs, so a partially visible example is never misleading.
 func (m *app) guidelinesPreview(width, height int) []string {
 	if height < 4 {
 		return nil
 	}
-	blocks := strings.Split(m.guidelines.content, "\n\n")
+	blocks := strings.Split(m.currentGuidelines().content, "\n\n")
 	var lines []string
 	for i, block := range blocks {
 		wrapped := strings.Split(ansi.Wrap(block, width, ""), "\n")
@@ -40,7 +70,11 @@ func (m *app) guidelinesPreview(width, height int) []string {
 		}
 		if len(lines)+needed > height {
 			if len(lines) > 0 {
-				lines = append(lines, hint("g", "Full guidelines"))
+				action := "Full guidelines"
+				if m.translated {
+					action = "Все рекомендации"
+				}
+				lines = append(lines, hint("g", action))
 			}
 			break
 		}

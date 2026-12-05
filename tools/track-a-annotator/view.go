@@ -133,7 +133,7 @@ func (m *app) render() {
 	case exampleScreen:
 		content = m.document(&m.examples, width, height)
 	case guidelinesScreen:
-		content = m.document(&m.guidelines, width, height)
+		content = m.document(m.currentGuidelines(), width, height)
 	case nameScreen:
 		content, cursor = m.nameView(width, height)
 	case practiceDoneScreen, readyScreen:
@@ -219,6 +219,9 @@ func (m *app) header() []string {
 		name, detail = "Worked examples", fmt.Sprintf("%d examples", len(m.pack.examples))
 	case guidelinesScreen:
 		name = "Annotation guidelines"
+		if m.translated {
+			name = "Рекомендации по разметке"
+		}
 	case practiceDoneScreen:
 		name = "Practice"
 	case readyScreen, liveScreen, doneScreen:

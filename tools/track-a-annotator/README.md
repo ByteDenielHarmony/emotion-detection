@@ -82,7 +82,9 @@ narrower windows. The minimum terminal size is **36 columns × 14 rows**.
   displayed version. If the native clipboard is unavailable, copying requires
   a terminal that allows clipboard writes (OSC 52).
 - The annotation view shows guidelines inline when there is room. Press **g**
-  to open the full guide and **g** or **Esc** to return to the same draft.
+  to open the full guide and **g** or **Esc** to return to the same draft. Both
+  guides are in English for the original text and Russian for the translated
+  text.
 - During practice, **e** opens all 15 worked examples in a scrollable document;
   **e** or **Esc** restores the previous view, including its reading position
   and any draft. Round review shows missed items by default. Press **f** to
