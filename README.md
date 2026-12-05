@@ -133,19 +133,23 @@ uv run --locked emotion data download --non-interactive
 uv run --locked emotion data download --dataset goemotions --non-interactive
 ```
 
-The command saves versioned files under `data/raw/` and verifies pinned SHA-256
-checksums. Valid local files are reused; invalid files are reported without
-being overwritten. It downloads the SemEval sources for English reference
-A/B/C, the official GoEmotions TSVs and per-annotator CSVs, and the 3.1 GB
-Webis-TLDR-17 ZIP from Zenodo.
+The command checks free space before downloading anything, then saves versioned
+files under `data/raw/` and verifies pinned SHA-256 checksums. Valid local files
+are reused; invalid files are reported without being overwritten. It downloads
+the SemEval sources for English reference A/B/C, the official GoEmotions TSVs
+and per-annotator CSVs, and the 3.1 GB Webis-TLDR-17 ZIP from Zenodo.
 
 If the Webis download is interrupted, rerun the same command to continue from
 the saved `.part` file. If Zenodo returns the entire ZIP instead of the
 requested range, the download starts over. Only the complete archive that
-matches the pinned SHA-256 is made available as the final ZIP.
+matches the pinned SHA-256 is made available as the final ZIP. The command keeps
+the ZIP and extracts `corpus-webis-tldr-17.json` next to it after checking free
+space again. A fresh Webis download and extraction need about 22.8 GB; if the ZIP
+already exists, extraction needs about 19.6 GB. The JSON is published only after
+its own SHA-256 matches. Rerunning the command reuses both verified files.
 
-The command keeps the Webis archive intact and the published GoEmotions splits
-as supplied. Use the existing commands below to prepare SemEval data.
+The published GoEmotions splits are kept as supplied. Use the existing commands
+below to prepare SemEval data.
 
 To draw the 100-summary Webis annotation pilot, download Webis and SemEval with
 `data download` first, then run:

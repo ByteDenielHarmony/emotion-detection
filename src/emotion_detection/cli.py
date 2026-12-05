@@ -107,7 +107,7 @@ def build_parser():
     languages.set_defaults(handler=_list_languages)
 
     download = data_commands.add_parser(
-        "download", help="Download and verify raw datasets without preparing splits"
+        "download", help="Check storage, download raw datasets, and extract Webis"
     )
     _common_options(download)
     download.add_argument(
