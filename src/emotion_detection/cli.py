@@ -105,6 +105,24 @@ def build_parser():
     )
     languages.add_argument("--release", help="Registered pinned dataset release")
     languages.set_defaults(handler=_list_languages)
+
+    download = data_commands.add_parser(
+        "download", help="Download and verify raw datasets without preparing splits"
+    )
+    _common_options(download)
+    download.add_argument(
+        "--dataset",
+        choices=("all", "semeval", "goemotions", "webis"),
+        default="all",
+        help="Raw dataset to download (default: all three)",
+    )
+    download.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help="Never prompt for manual recovery",
+    )
+    download.set_defaults(handler=_download_data)
+
     prepare = data_commands.add_parser(
         "prepare", help="Download, verify, and prepare datasets"
     )
@@ -579,6 +597,23 @@ def _list_languages(args):
             available_reference_languages(args.track, args.release or DEFAULT_RELEASE)
         )
     )
+    return 0
+
+
+def _download_data(args):
+    from emotion_detection.datasets.acquisition import AcquisitionError
+    from emotion_detection.datasets.download import download_datasets
+
+    root = args.project_root.resolve()
+    try:
+        download_datasets(
+            args.dataset,
+            project_root=root,
+            interactive=False if args.non_interactive else None,
+        )
+    except AcquisitionError as error:
+        raise RuntimeError(str(error)) from error
+    print(f"Raw dataset downloads verified in {root / 'data/raw'}")
     return 0
 
 

@@ -8,6 +8,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/atotto/clipboard"
 )
 
 type screen int
@@ -17,10 +18,14 @@ const (
 	practiceScreen
 	reviewScreen
 	exampleScreen
+	guidelinesScreen
 	practiceDoneScreen
 	readyScreen
 	liveScreen
 	doneScreen
+	resolutionScreen
+	resolutionExplanationScreen
+	resolutionDoneScreen
 )
 
 type liveBatch struct {
@@ -29,31 +34,40 @@ type liveBatch struct {
 }
 
 type app struct {
-	stateDir     string
-	practicePath string
-	batch        *liveBatch
-	pack         trainingPack
-	profile      profile
-	practice     practiceState
-	live         *liveSession
-	liveStart    time.Time
-	liveEnd      time.Time
-	startingRows int
+	stateDir      string
+	practicePath  string
+	batch         *liveBatch
+	pack          trainingPack
+	profile       profile
+	practice      practiceState
+	live          *liveSession
+	liveStart     time.Time
+	liveEnd       time.Time
+	startingRows  int
+	resolution    *resolutionSession
+	decisionFocus decisionSource
+	decision      decisionSource
+	aiExplanation scrollArea
 
-	screen         screen
-	exampleReturn  screen
-	controls       annotationControls
-	controlColumns int
-	retry          practiceState
-	feedback       []practiceFeedback
-	reviewAll      bool
-	notice         uiNotice
-	nameInput      textinput.Model
-	body           scrollArea
-	examples       scrollArea
-	glyphs         uiGlyphs
-	view           tea.View
-	width, height  int
+	screen            screen
+	documentReturn    screen
+	controls          annotationControls
+	controlColumns    int
+	retry             practiceState
+	feedback          []practiceFeedback
+	reviewAll         bool
+	notice            uiNotice
+	nameInput         textinput.Model
+	body              scrollArea
+	alternate         scrollArea
+	translated        bool
+	writeClipboard    func(string) error
+	examples          scrollArea
+	guidelines        scrollArea
+	russianGuidelines scrollArea
+	glyphs            uiGlyphs
+	view              tea.View
+	width, height     int
 }
 
 type uiNotice struct {
@@ -61,22 +75,29 @@ type uiNotice struct {
 	warning bool
 }
 
-func newApp(stateDir string, pack trainingPack, batch *liveBatch) (*app, error) {
-	m := &app{
-		stateDir:     stateDir,
-		practicePath: filepath.Join(stateDir, "practice-"+pack.digest+".json"),
-		batch:        batch,
-		pack:         pack,
-		width:        80,
-		height:       24,
-		nameInput:    textinput.New(),
-		glyphs:       terminalGlyphs(),
+func newTerminalApp() *app {
+	return &app{
+		width:          80,
+		height:         24,
+		glyphs:         terminalGlyphs(),
+		writeClipboard: clipboard.WriteAll,
 	}
+}
+
+func newApp(stateDir string, pack trainingPack, batch *liveBatch) (*app, error) {
+	m := newTerminalApp()
+	m.stateDir = stateDir
+	m.practicePath = filepath.Join(stateDir, "practice-"+pack.digest+".json")
+	m.batch = batch
+	m.pack = pack
+	m.nameInput = textinput.New()
 	m.nameInput.CharLimit = 64
 	m.nameInput.Prompt = ""
 	m.nameInput.SetVirtualCursor(false)
 	m.nameInput.SetStyles(textinput.Styles{})
 	m.examples.setContent(m.examplesDocument())
+	m.guidelines.setContent(guidelinesDocument())
+	m.russianGuidelines.setContent(russianGuidelinesDocument())
 	found, err := readJSON(filepath.Join(stateDir, "profile.json"), &m.profile)
 	if err != nil {
 		return nil, err
@@ -117,6 +138,13 @@ func (m *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if key == "q" && m.screen != nameScreen {
 			return m, tea.Quit
 		}
+		if key == "c" && (m.screen == practiceScreen || m.screen == liveScreen || m.screen == resolutionScreen) {
+			text := m.body.content
+			if err := m.writeClipboard(text); err != nil {
+				return m, tea.SetClipboard(text)
+			}
+			return m, nil
+		}
 		if m.handleKey(key) {
 			return m, nil
 		}
@@ -132,7 +160,18 @@ func (m *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *app) handleKey(key string) bool {
-	if m.screen != exampleScreen && m.notice.text.content != "" {
+	switch m.screen {
+	case exampleScreen:
+		m.referenceKey(key, "e", &m.examples)
+		return true
+	case guidelinesScreen:
+		m.referenceKey(key, "g", m.currentGuidelines())
+		return true
+	case resolutionExplanationScreen:
+		m.referenceKey(key, "e", &m.aiExplanation)
+		return true
+	}
+	if m.notice.text.content != "" {
 		switch key {
 		case "alt+up":
 			m.notice.text.scroll("up")
@@ -142,21 +181,12 @@ func (m *app) handleKey(key string) bool {
 			return true
 		}
 	}
-	if m.screen == exampleScreen {
-		switch key {
-		case "e", "esc":
-			m.screen = m.exampleReturn
-		default:
-			m.examples.scroll(key)
-		}
-		return true
-	}
 	if key == "enter" {
 		m.confirm()
 		return true
 	}
 	if key == "e" && (m.screen == practiceScreen || m.screen == reviewScreen) {
-		m.exampleReturn = m.screen
+		m.documentReturn = m.screen
 		m.screen = exampleScreen
 		return true
 	}
@@ -164,7 +194,12 @@ func (m *app) handleKey(key string) bool {
 	case nameScreen:
 		return false
 	case practiceScreen, liveScreen:
-		m.annotationKey(key)
+		if key == "g" {
+			m.documentReturn = m.screen
+			m.screen = guidelinesScreen
+		} else {
+			m.annotationKey(key)
+		}
 	case reviewScreen:
 		if key == "f" {
 			m.reviewAll = !m.reviewAll
@@ -172,10 +207,20 @@ func (m *app) handleKey(key string) bool {
 		} else {
 			m.body.scroll(key)
 		}
-	case doneScreen:
+	case resolutionScreen:
+		m.resolutionKey(key)
+	case doneScreen, resolutionDoneScreen:
 		m.body.scroll(key)
 	}
 	return true
+}
+
+func (m *app) referenceKey(key, shortcut string, document *scrollArea) {
+	if key == shortcut || key == "esc" {
+		m.screen = m.documentReturn
+	} else {
+		document.scroll(key)
+	}
 }
 
 func (m *app) confirm() {
@@ -210,6 +255,8 @@ func (m *app) confirm() {
 		m.show(liveScreen)
 	case reviewScreen:
 		m.savePractice(m.retry)
+	case resolutionScreen:
+		m.submitResolution()
 	case practiceScreen, liveScreen:
 		if !m.controls.valid() {
 			m.setNotice("Select one or more emotions, or choose No target emotion.", true)
@@ -264,23 +311,40 @@ func (m *app) show(next screen) {
 	m.screen = next
 	m.clearNotice()
 	m.body = scrollArea{}
+	m.alternate = scrollArea{}
+	m.translated = false
 	switch next {
 	case practiceScreen:
 		id := m.practice.Pending[len(m.practice.Answers)]
-		m.controls = annotationControls{}
-		m.body.setContent(displayText(m.pack.practice[id].text))
+		m.showSample(m.pack.practice[id].sample)
 	case reviewScreen:
 		m.feedback, m.retry = m.practice.review(m.pack)
 		m.reviewAll = false
 		m.body.setContent(m.reviewDocument())
 	case liveScreen:
-		m.controls = annotationControls{}
-		m.body.setContent(displayText(m.live.order[len(m.live.rows)].text))
-	case doneScreen:
+		m.showSample(m.live.order[len(m.live.rows)])
+	case resolutionScreen:
+		item := m.resolution.current()
+		m.showSample(item.sample)
+		m.decision = noDecision
+		explanation := item.assessment(aiAssessment).explanation
+		if strings.TrimSpace(explanation) == "" {
+			explanation = "No explanation supplied."
+		}
+		m.aiExplanation.setContent(explanation)
+	case doneScreen, resolutionDoneScreen:
 		m.body.setContent(m.completionDocument())
 		m.body.wrapPath = true
 		m.body.centerBefore = 6
 	}
+}
+
+func (m *app) showSample(item sample) {
+	m.controls.answer = 0
+	m.controls.explicitNone = false
+	m.controls.needsReview = false
+	m.body.setContent(displayText(item.text))
+	m.alternate.setContent(item.translation)
 }
 
 func (m *app) setNotice(message string, warning bool) {

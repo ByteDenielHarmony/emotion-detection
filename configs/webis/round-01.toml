@@ -1,0 +1,46 @@
+seed = 202601
+broad_count = 50
+max_per_subreddit = 12
+
+[groups.anger]
+count = 100
+subreddits = [
+    "rant",
+    "vent",
+    "talesfromretail",
+    "talesfromtechsupport",
+    "talesfromyourserver",
+    "talesfromthepizzaguy",
+    "talesfromcallcenters",
+    "talesfromthefrontdesk",
+    "pettyrevenge",
+    "prorevenge",
+    "badroommates",
+    "mildlyinfuriating",
+    "justnomil",
+]
+
+[groups.joy]
+count = 50
+subreddits = [
+    "happy",
+    "casualconversation",
+    "mademesmile",
+    "fitness",
+    "loseit",
+    "getmotivated",
+    "running",
+    "progresspics",
+    "bodyweightfitness",
+    "getdisciplined",
+    "upliftingnews",
+    "aww",
+]
+
+[groups.sadness]
+count = 25
+subreddits = ["offmychest", "depression", "griefsupport", "breakups", "relationships"]
+
+[groups.surprise]
+count = 25
+subreddits = ["tifu", "glitch_in_the_matrix", "todayilearned", "mildlyinteresting", "unexpected"]

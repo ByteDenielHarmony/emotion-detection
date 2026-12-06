@@ -1,4 +1,4 @@
-"""Reference manifests and generic acquisition; synthetic CSV/Parquet only."""
+"""Reference manifests and verified acquisition using synthetic files."""
 
 import hashlib
 import io
@@ -380,3 +380,128 @@ def test_reference_acquisition_resumes_and_preserves_completed_files(
     acquisition.acquire_sources([source, second], tmp_path, interactive=False)
     assert len(calls) == 1
     assert completed.read_bytes() == payload
+
+
+class DownloadResponse(io.BytesIO):
+    def __init__(self, payload, status=200, content_range=None):
+        super().__init__(payload)
+        self.status = status
+        self.headers = {"Content-Range": content_range} if content_range else {}
+
+
+@pytest.fixture
+def resumable_archive(tmp_path):
+    from emotion_detection.datasets.download import _WEBIS_SOURCE
+
+    payload = b"synthetic Webis archive"
+    source = replace(
+        _WEBIS_SOURCE,
+        sha256=hashlib.sha256(payload).hexdigest(),
+        resume_size=len(payload),
+    )
+    destination = tmp_path / source.relative_path
+    partial = destination.with_name(f"{destination.name}.part")
+    return source, payload, destination, partial
+
+
+@pytest.mark.parametrize("interrupt", [ConnectionResetError, KeyboardInterrupt])
+def test_webis_keeps_partial_for_the_next_run(
+    resumable_archive, monkeypatch, interrupt
+):
+    source, payload, destination, partial = resumable_archive
+    offset = 8
+
+    class InterruptedResponse(DownloadResponse):
+        def read(self, size=-1):
+            if self.tell():
+                raise interrupt("transfer interrupted")
+            return super().read(offset)
+
+    monkeypatch.setattr(
+        acquisition, "urlopen", lambda *a, **k: InterruptedResponse(payload)
+    )
+    expected_error = (
+        KeyboardInterrupt
+        if interrupt is KeyboardInterrupt
+        else acquisition.AcquisitionError
+    )
+    with pytest.raises(expected_error):
+        acquisition.download_source(source, destination, attempts=1)
+    assert partial.read_bytes() == payload[:offset]
+    assert not destination.exists()
+
+    def resumed(request, **kwargs):
+        assert request.get_header("Range") == f"bytes={offset}-"
+        size = len(payload)
+        return DownloadResponse(
+            payload[offset:], 206, f"bytes {offset}-{size - 1}/{size}"
+        )
+
+    monkeypatch.setattr(acquisition, "urlopen", resumed)
+    acquisition.download_source(source, destination)
+    assert destination.read_bytes() == payload
+    assert not partial.exists()
+
+
+def test_webis_restarts_if_the_server_ignores_range(resumable_archive, monkeypatch):
+    source, payload, destination, partial = resumable_archive
+    partial.write_bytes(b"old")
+
+    def full_response(request, **kwargs):
+        assert request.get_header("Range") == "bytes=3-"
+        return DownloadResponse(payload)
+
+    monkeypatch.setattr(acquisition, "urlopen", full_response)
+    acquisition.download_source(source, destination)
+    assert destination.read_bytes() == payload
+    assert not partial.exists()
+
+
+def test_webis_rejects_mismatched_response_range(resumable_archive, monkeypatch):
+    source, payload, destination, partial = resumable_archive
+    partial.write_bytes(payload[:3])
+    size = len(payload)
+    monkeypatch.setattr(
+        acquisition,
+        "urlopen",
+        lambda *a, **k: DownloadResponse(
+            payload[4:], 206, f"bytes 4-{size - 1}/{size}"
+        ),
+    )
+    with pytest.raises(acquisition.AcquisitionError, match="Unexpected response"):
+        acquisition.download_source(source, destination, attempts=1)
+    assert partial.read_bytes() == payload[:3]
+    assert not destination.exists()
+
+
+def test_webis_retries_from_zero_after_a_resumed_checksum_failure(
+    resumable_archive, monkeypatch
+):
+    source, payload, destination, partial = resumable_archive
+    partial.write_bytes(b"bad")
+    ranges = []
+
+    def respond(request, **kwargs):
+        ranges.append(request.get_header("Range"))
+        if ranges[-1] is not None:
+            size = len(payload)
+            return DownloadResponse(payload[3:], 206, f"bytes 3-{size - 1}/{size}")
+        return DownloadResponse(payload)
+
+    monkeypatch.setattr(acquisition, "urlopen", respond)
+    acquisition.download_source(source, destination)
+    assert ranges == ["bytes=3-", None]
+    assert destination.read_bytes() == payload
+    assert not partial.exists()
+
+
+def test_webis_rejects_a_concurrent_writer(resumable_archive):
+    source, payload, destination, partial = resumable_archive
+    partial.write_bytes(payload[:3])
+    with (
+        acquisition._lock_partial_download(partial),
+        pytest.raises(acquisition.AcquisitionError, match="Another process"),
+    ):
+        acquisition.download_source(source, destination)
+    assert partial.read_bytes() == payload[:3]
+    assert not destination.exists()

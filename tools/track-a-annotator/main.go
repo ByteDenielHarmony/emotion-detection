@@ -20,6 +20,9 @@ func main() {
 }
 
 func run(args []string) error {
+	if len(args) > 0 && args[0] == "resolve" {
+		return runResolve(args[1:])
+	}
 	flags := flag.NewFlagSet("track-a-annotator", flag.ContinueOnError)
 	packPath := flags.String("training-pack", "", "CSV of practice items and worked examples (required)")
 	practiceOnly := flags.Bool("practice-only", false, "run practice without a live subset CSV")
@@ -27,6 +30,7 @@ func run(args []string) error {
 	flags.Usage = func() {
 		fmt.Fprintln(flags.Output(), "Usage: track-a-annotator --training-pack PACK.csv [--state-dir DIR] SUBSET.csv")
 		fmt.Fprintln(flags.Output(), "       track-a-annotator --practice-only --training-pack PACK.csv [--state-dir DIR]")
+		fmt.Fprintln(flags.Output(), "       "+resolveUsage)
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {

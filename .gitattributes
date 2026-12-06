@@ -1,0 +1,7 @@
+# Preserve annotation CSV bytes for reproducibility and resolution fingerprints.
+/data/annotation/track-a/webis-pilot-v1.csv -text -whitespace
+/data/annotation/track-a/training-pack-v2.csv -text
+/data/annotation/webis/*.csv -text
+/data/processed/webis-tldr-17/round-*/*.csv -text
+/data/processed/webis-tldr-17/round-*/webis-round-*.csv -whitespace
+/data/processed/webis-tldr-17/drawn-ids.sqlite3 binary

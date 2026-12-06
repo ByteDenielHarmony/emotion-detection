@@ -6,10 +6,12 @@ summaries** and, if the pilot supports it, scale to **1,000 usable
 human-annotated summaries** for English Track A training.
 
 Label the presence of **anger, fear, joy, sadness, and surprise** independently
-using only the summary, which is also the text the model will receive. A
-summary can express multiple target emotions or none. Flag unclear summaries
-for review so ambiguity is distinct from a definite all-negative label. This
-task uses human annotation and does not include intensity ratings.
+using only the summary, which is also the text the model will receive. Label
+the speaker's emotion when wording, tone, or a reaction supports it. A summary
+can express multiple target emotions or none. Mark **Needs review** when a
+second reasonable reading would change the selected labels. If confident
+none apply, choose **No target emotion** without flagging it. This task uses
+human annotation and does not include intensity ratings.
 
 The [pinned English Track A release](../reports/results/sections/data.tex#L57)
 has 5,651 examples: 2,768 train, 116 development, and 2,767 test. The prepared
@@ -20,11 +22,13 @@ reference data retain 2,762 training examples after overlap removal; adding
 
 - Use the `summary` field from the pinned Webis-TLDR-17 release. Remove empty
   and duplicate summaries and overlaps with all English Track A splits.
-- Mix random summaries across subreddits with summaries selected using simple
-  emotion cues to improve coverage of rarer emotions. Record the selection
-  rules, sampling seed, and source IDs. Cues guide sampling only.
-- Give annotators a CSV with stable `id` and `text` columns. Show only the
-  summary text, without the full post, author name, or sampling cues.
+- Draw 50 summaries broadly and 10 per target emotion from predefined
+  subreddit pools, with at most five summaries per subreddit across the pilot.
+  Treat subreddit as a sampling hint. Do not inspect summaries or use emotion
+  words to decide which ones to draw. Record the rules, seed, and source IDs.
+- Give annotators a CSV with stable `id` and `text` columns and an optional
+  `translated_text` column. Show the summary or its translation, without the
+  full post, author name, or sampling cues.
 
 ## 2. Train annotators with the terminal app
 
@@ -38,9 +42,12 @@ reference data retain 2,762 training examples after overlap removal; adding
   items out of the pack. The worked examples are available on demand with gold
   labels and explanations. The practice items start unlabeled. Annotators
   submit any combination of the five emotions, or explicitly choose none.
-  After the round, review shows missed items by default, without their gold
-  labels or explanations. Annotators can switch to all items to see feedback
-  for correct answers. Missed items return in the next round.
+  After the round, review shows missed items by default with the annotator's
+  answer, gold labels, and explanation. Annotators can switch to all items
+  to see feedback for correct answers too. Missed items return in the next
+  round with blank checkboxes and no answer key. For close calls, explain why
+  a plausible alternative was excluded; revisit items with more than one
+  defensible answer.
 - **Live annotation.** Unlock it when all 35 practice items have been answered
   correctly. Save practice progress across restarts, separately from live
   labels. There is no separate qualification test.
@@ -63,7 +70,9 @@ reference data retain 2,762 training examples after overlap removal; adding
   on their own and how long annotation takes.
 - Review common disagreements and refine the guidelines as needed. Resolve
   disagreements by discussion, with the third teammate adjudicating unresolved
-  cases. Preserve the independent labels separately from the resolved labels.
+  cases. The optional [resolution mode](../tools/track-a-annotator/README.md#resolve-disagreements)
+  records choices among the two human submissions and a supplied AI assessment.
+  Preserve the independent labels separately from the resolved labels.
 - Use agreement, usable positives per emotion, and workload to decide whether
   to scale and whether to adjust the sampling mix.
 

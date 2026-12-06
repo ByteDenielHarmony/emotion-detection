@@ -1,0 +1,2105 @@
+{
+  "webis": {
+    "doi": "https://doi.org/10.5281/zenodo.1043504",
+    "revision": "v1",
+    "sha256": "c1a0f8c4374c7314d3c9ec50dd505303c536062d87037d4dca7035b89b36938a"
+  },
+  "archive_member": "corpus-webis-tldr-17.json",
+  "track_a_release": "semeval2025-posteval-44ddc04d",
+  "track_a_source_sha256": {
+    "train": "234dfe6ccb34d91d36c9cae1d7f4b867e26a1abbe38e5ac6f40ae3dd5f83d608",
+    "dev": "9e123425f99228d647d9051e78e6b469c389170b975e4519d9645462be7b265f",
+    "test": "422323aaa202a2138aa5532373209204cbd2c8c73228a0c5cd84e4ca0cae74e7"
+  },
+  "seed": 202602,
+  "max_per_subreddit": 12,
+  "excluded_subreddits": [
+    "askreddit",
+    "fitness",
+    "loseit",
+    "offmychest",
+    "running",
+    "talesfromretail",
+    "talesfromtechsupport",
+    "talesfromthefrontdesk",
+    "tifu",
+    "todayilearned"
+  ],
+  "summary_word_range": [
+    5,
+    60
+  ],
+  "groups_in_draw_order": [
+    {
+      "emotion_hint": "anger",
+      "subreddits": [
+        "rant",
+        "vent",
+        "talesfromyourserver",
+        "talesfromthepizzaguy",
+        "talesfromcallcenters",
+        "pettyrevenge",
+        "prorevenge",
+        "badroommates",
+        "mildlyinfuriating",
+        "justnomil"
+      ],
+      "count": 100
+    },
+    {
+      "emotion_hint": "joy",
+      "subreddits": [
+        "happy",
+        "mademesmile",
+        "britishsuccess",
+        "randomactsofkindness",
+        "randomkindness",
+        "randomactsofcards",
+        "random_acts_of_amazon",
+        "progresspics",
+        "aww",
+        "animalsbeingbros",
+        "upliftingnews"
+      ],
+      "count": 75
+    },
+    {
+      "emotion_hint": "sadness",
+      "subreddits": [
+        "depression",
+        "griefsupport",
+        "breakups",
+        "relationships"
+      ],
+      "count": 15
+    },
+    {
+      "emotion_hint": "surprise",
+      "subreddits": [
+        "glitch_in_the_matrix",
+        "mildlyinteresting",
+        "unexpected"
+      ],
+      "count": 10
+    },
+    {
+      "emotion_hint": null,
+      "subreddits": [],
+      "count": 50
+    }
+  ],
+  "previously_drawn_id_count": 350,
+  "counts": {
+    "archive_rows": 3848330,
+    "eligible_before_deduplication": 3250495,
+    "excluded_length_or_placeholder": 597697,
+    "track_a_overlaps": 2,
+    "missing_required_fields": 136,
+    "duplicates_removed": 80619,
+    "previously_drawn_removed": 350,
+    "excluded_subreddit_rows": 629654,
+    "unique_eligible": 2539872
+  },
+  "selected": [
+    {
+      "id": "webis-tldr-17-3228714",
+      "archive_row": 3228714,
+      "source_id": "t3_26hhm1",
+      "subreddit": "sex",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3159685",
+      "archive_row": 3159685,
+      "source_id": "t3_23xb4w",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2849122",
+      "archive_row": 2849122,
+      "source_id": "t3_4bbmbr",
+      "subreddit": "dbz",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2166202",
+      "archive_row": 2166202,
+      "source_id": "c3h2tas",
+      "subreddit": "glitch_in_the_matrix",
+      "sampling_group": "subreddit",
+      "emotion_hint": "surprise"
+    },
+    {
+      "id": "webis-tldr-17-1585341",
+      "archive_row": 1585341,
+      "source_id": "c4xq2pu",
+      "subreddit": "upliftingnews",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3609083",
+      "archive_row": 3609083,
+      "source_id": "t3_4hl2vl",
+      "subreddit": "legaladvice",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3436534",
+      "archive_row": 3436534,
+      "source_id": "t3_37dj5l",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-1654814",
+      "archive_row": 1654814,
+      "source_id": "cbcnbvb",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3269203",
+      "archive_row": 3269203,
+      "source_id": "t3_2po137",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1284677",
+      "archive_row": 1284677,
+      "source_id": "cosbvpd",
+      "subreddit": "marvelstudios",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-79012",
+      "archive_row": 79012,
+      "source_id": "ccwvl3y",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3768346",
+      "archive_row": 3768346,
+      "source_id": "t3_23bwyw",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3589432",
+      "archive_row": 3589432,
+      "source_id": "t3_41pjk7",
+      "subreddit": "prorevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1916974",
+      "archive_row": 1916974,
+      "source_id": "c9zq3rz",
+      "subreddit": "pics",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2655605",
+      "archive_row": 2655605,
+      "source_id": "t3_1lozij",
+      "subreddit": "relationship_advice",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-411809",
+      "archive_row": 411809,
+      "source_id": "c1hya6z",
+      "subreddit": "pics",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3335097",
+      "archive_row": 3335097,
+      "source_id": "t3_2eb97h",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-3292299",
+      "archive_row": 3292299,
+      "source_id": "t3_1vqrzo",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-14564",
+      "archive_row": 14564,
+      "source_id": "cg7kux6",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-1882873",
+      "archive_row": 1882873,
+      "source_id": "c7tif7w",
+      "subreddit": "upliftingnews",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2749491",
+      "archive_row": 2749491,
+      "source_id": "t3_1kd2qb",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-690350",
+      "archive_row": 690350,
+      "source_id": "cdbzc1l",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2669912",
+      "archive_row": 2669912,
+      "source_id": "t3_18sw45",
+      "subreddit": "mildlyinteresting",
+      "sampling_group": "subreddit",
+      "emotion_hint": "surprise"
+    },
+    {
+      "id": "webis-tldr-17-3056322",
+      "archive_row": 3056322,
+      "source_id": "t3_214v2l",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-1886262",
+      "archive_row": 1886262,
+      "source_id": "cfogt75",
+      "subreddit": "law",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2791817",
+      "archive_row": 2791817,
+      "source_id": "t3_52j667",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1047595",
+      "archive_row": 1047595,
+      "source_id": "c608b2w",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1276237",
+      "archive_row": 1276237,
+      "source_id": "c2xbacw",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3821460",
+      "archive_row": 3821460,
+      "source_id": "t3_2hq33t",
+      "subreddit": "clickerheroes",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-1911847",
+      "archive_row": 1911847,
+      "source_id": "crmfx6x",
+      "subreddit": "britishsuccess",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2613692",
+      "archive_row": 2613692,
+      "source_id": "t3_nssqk",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3293038",
+      "archive_row": 3293038,
+      "source_id": "t3_1vtp6h",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2727144",
+      "archive_row": 2727144,
+      "source_id": "t3_2cwnmd",
+      "subreddit": "stopdrinking",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2653531",
+      "archive_row": 2653531,
+      "source_id": "t3_37x4u4",
+      "subreddit": "depression",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-917313",
+      "archive_row": 917313,
+      "source_id": "c755lge",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3084174",
+      "archive_row": 3084174,
+      "source_id": "t3_1zidbx",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1653195",
+      "archive_row": 1653195,
+      "source_id": "c7r25f1",
+      "subreddit": "radiocontrol",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3737719",
+      "archive_row": 3737719,
+      "source_id": "t3_2fkagp",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2897548",
+      "archive_row": 2897548,
+      "source_id": "t3_2nx4dz",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2628860",
+      "archive_row": 2628860,
+      "source_id": "t3_3qirwm",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3399868",
+      "archive_row": 3399868,
+      "source_id": "t3_dvfjk",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2347230",
+      "archive_row": 2347230,
+      "source_id": "t3_3d0k0l",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3027989",
+      "archive_row": 3027989,
+      "source_id": "t3_2m2vsi",
+      "subreddit": "badroommates",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2550030",
+      "archive_row": 2550030,
+      "source_id": "t3_mj19u",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-59329",
+      "archive_row": 59329,
+      "source_id": "cgk6oxx",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-1444905",
+      "archive_row": 1444905,
+      "source_id": "cf4wtv2",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2658156",
+      "archive_row": 2658156,
+      "source_id": "t3_1lbzxk",
+      "subreddit": "prorevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1020858",
+      "archive_row": 1020858,
+      "source_id": "cl264kp",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3603856",
+      "archive_row": 3603856,
+      "source_id": "t3_43h3lc",
+      "subreddit": "justnomil",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-964490",
+      "archive_row": 964490,
+      "source_id": "cft1me7",
+      "subreddit": "mildlyinfuriating",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1751326",
+      "archive_row": 1751326,
+      "source_id": "c56kk8j",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2036971",
+      "archive_row": 2036971,
+      "source_id": "cab8wo7",
+      "subreddit": "mildlyinfuriating",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2621028",
+      "archive_row": 2621028,
+      "source_id": "t3_1kq2fe",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3381414",
+      "archive_row": 3381414,
+      "source_id": "t3_49izri",
+      "subreddit": "justnomil",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2449803",
+      "archive_row": 2449803,
+      "source_id": "t3_1akz42",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-664986",
+      "archive_row": 664986,
+      "source_id": "c5n5rzu",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2984472",
+      "archive_row": 2984472,
+      "source_id": "t3_3jr71v",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1292332",
+      "archive_row": 1292332,
+      "source_id": "cf0xv4n",
+      "subreddit": "mildlyinfuriating",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2471112",
+      "archive_row": 2471112,
+      "source_id": "t3_mujui",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2493484",
+      "archive_row": 2493484,
+      "source_id": "t3_1icjs3",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2405731",
+      "archive_row": 2405731,
+      "source_id": "t3_1ht87g",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3114253",
+      "archive_row": 3114253,
+      "source_id": "t3_28ktty",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2810901",
+      "archive_row": 2810901,
+      "source_id": "t3_3lnjqn",
+      "subreddit": "justnomil",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2643789",
+      "archive_row": 2643789,
+      "source_id": "t3_10xjfi",
+      "subreddit": "hookah",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-1108380",
+      "archive_row": 1108380,
+      "source_id": "cjbcvl0",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-56356",
+      "archive_row": 56356,
+      "source_id": "c93x6it",
+      "subreddit": "upliftingnews",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2746629",
+      "archive_row": 2746629,
+      "source_id": "t3_1e2lfg",
+      "subreddit": "badroommates",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3557013",
+      "archive_row": 3557013,
+      "source_id": "t3_482v2v",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3485229",
+      "archive_row": 3485229,
+      "source_id": "t3_aozc5",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3275145",
+      "archive_row": 3275145,
+      "source_id": "t3_2if66s",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3144052",
+      "archive_row": 3144052,
+      "source_id": "t3_3imt8o",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2318291",
+      "archive_row": 2318291,
+      "source_id": "t3_3cqmtl",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2362121",
+      "archive_row": 2362121,
+      "source_id": "t3_hqhd9",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3631407",
+      "archive_row": 3631407,
+      "source_id": "t3_zuceh",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3062978",
+      "archive_row": 3062978,
+      "source_id": "t3_1ybkb4",
+      "subreddit": "glitch_in_the_matrix",
+      "sampling_group": "subreddit",
+      "emotion_hint": "surprise"
+    },
+    {
+      "id": "webis-tldr-17-2388153",
+      "archive_row": 2388153,
+      "source_id": "t3_3dqv6s",
+      "subreddit": "vent",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3337644",
+      "archive_row": 3337644,
+      "source_id": "t3_26tej1",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-100556",
+      "archive_row": 100556,
+      "source_id": "ccy6f2m",
+      "subreddit": "mildlyinfuriating",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2526319",
+      "archive_row": 2526319,
+      "source_id": "t3_114rx4",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2594747",
+      "archive_row": 2594747,
+      "source_id": "t3_11ss6r",
+      "subreddit": "vent",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3578401",
+      "archive_row": 3578401,
+      "source_id": "t3_4vibnw",
+      "subreddit": "badroommates",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-316167",
+      "archive_row": 316167,
+      "source_id": "c5kmxiw",
+      "subreddit": "guildwars2",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3456805",
+      "archive_row": 3456805,
+      "source_id": "t3_34w385",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-514593",
+      "archive_row": 514593,
+      "source_id": "c8wvpjp",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-225378",
+      "archive_row": 225378,
+      "source_id": "cmwsdz1",
+      "subreddit": "divorce",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2582288",
+      "archive_row": 2582288,
+      "source_id": "t3_1ga7uw",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3134709",
+      "archive_row": 3134709,
+      "source_id": "t3_23h77t",
+      "subreddit": "depression",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-966261",
+      "archive_row": 966261,
+      "source_id": "ckjpj1q",
+      "subreddit": "upliftingnews",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-1945594",
+      "archive_row": 1945594,
+      "source_id": "c2ec4im",
+      "subreddit": "golf",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-494012",
+      "archive_row": 494012,
+      "source_id": "cc0rgnq",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3594805",
+      "archive_row": 3594805,
+      "source_id": "t3_40fhjo",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3042150",
+      "archive_row": 3042150,
+      "source_id": "t3_266cc8",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3717519",
+      "archive_row": 3717519,
+      "source_id": "t3_1cua2t",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2891329",
+      "archive_row": 2891329,
+      "source_id": "t3_48etsw",
+      "subreddit": "justnomil",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-356884",
+      "archive_row": 356884,
+      "source_id": "c0wqolr",
+      "subreddit": "food",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2941860",
+      "archive_row": 2941860,
+      "source_id": "t3_4av8i0",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2389176",
+      "archive_row": 2389176,
+      "source_id": "t3_2zmet0",
+      "subreddit": "prorevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1215623",
+      "archive_row": 1215623,
+      "source_id": "cdtvfuj",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-1343089",
+      "archive_row": 1343089,
+      "source_id": "c59oefp",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-376496",
+      "archive_row": 376496,
+      "source_id": "ckv7abq",
+      "subreddit": "smite",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2661751",
+      "archive_row": 2661751,
+      "source_id": "t3_ihur0",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2091899",
+      "archive_row": 2091899,
+      "source_id": "c8rfds5",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-1031697",
+      "archive_row": 1031697,
+      "source_id": "ckn29ed",
+      "subreddit": "mildlyinfuriating",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2558420",
+      "archive_row": 2558420,
+      "source_id": "t3_2t4ygf",
+      "subreddit": "badroommates",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3486025",
+      "archive_row": 3486025,
+      "source_id": "t3_4vmk7q",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-932495",
+      "archive_row": 932495,
+      "source_id": "chbzsh9",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3181378",
+      "archive_row": 3181378,
+      "source_id": "t3_1t8iax",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-2374172",
+      "archive_row": 2374172,
+      "source_id": "t3_lj7w3",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2991296",
+      "archive_row": 2991296,
+      "source_id": "t3_1uavds",
+      "subreddit": "randomactsofkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2808428",
+      "archive_row": 2808428,
+      "source_id": "t3_3kezq3",
+      "subreddit": "theredpill",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2571249",
+      "archive_row": 2571249,
+      "source_id": "t3_3htu1r",
+      "subreddit": "randomactsofkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3397376",
+      "archive_row": 3397376,
+      "source_id": "t3_v0z0d",
+      "subreddit": "cscareerquestions",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-1246873",
+      "archive_row": 1246873,
+      "source_id": "cannd98",
+      "subreddit": "leagueoflegends",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-857816",
+      "archive_row": 857816,
+      "source_id": "cl6rt9m",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2526712",
+      "archive_row": 2526712,
+      "source_id": "t3_11665t",
+      "subreddit": "randomactsofkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3798221",
+      "archive_row": 3798221,
+      "source_id": "t3_44uj2u",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3251768",
+      "archive_row": 3251768,
+      "source_id": "t3_1z03b9",
+      "subreddit": "prorevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-701899",
+      "archive_row": 701899,
+      "source_id": "cdygi4b",
+      "subreddit": "mildlyinteresting",
+      "sampling_group": "subreddit",
+      "emotion_hint": "surprise"
+    },
+    {
+      "id": "webis-tldr-17-1998871",
+      "archive_row": 1998871,
+      "source_id": "cqfmj97",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-855376",
+      "archive_row": 855376,
+      "source_id": "cdq6tyt",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3838354",
+      "archive_row": 3838354,
+      "source_id": "t3_4b02km",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2719814",
+      "archive_row": 2719814,
+      "source_id": "t3_2chlid",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-506290",
+      "archive_row": 506290,
+      "source_id": "cexvcv8",
+      "subreddit": "prorevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2967661",
+      "archive_row": 2967661,
+      "source_id": "t3_1osjjf",
+      "subreddit": "prorevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3578303",
+      "archive_row": 3578303,
+      "source_id": "t3_4vhovu",
+      "subreddit": "vent",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3528509",
+      "archive_row": 3528509,
+      "source_id": "t3_4rigm4",
+      "subreddit": "justnomil",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2435486",
+      "archive_row": 2435486,
+      "source_id": "t3_jgy54",
+      "subreddit": "iama",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2445661",
+      "archive_row": 2445661,
+      "source_id": "t3_34ppif",
+      "subreddit": "britishsuccess",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2753894",
+      "archive_row": 2753894,
+      "source_id": "t3_16n9aq",
+      "subreddit": "legaladvice",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3805117",
+      "archive_row": 3805117,
+      "source_id": "t3_2thvlo",
+      "subreddit": "sex",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-391380",
+      "archive_row": 391380,
+      "source_id": "c3amnrl",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-1655445",
+      "archive_row": 1655445,
+      "source_id": "ccrpb92",
+      "subreddit": "mildlyinfuriating",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1107883",
+      "archive_row": 1107883,
+      "source_id": "chzgniz",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2616552",
+      "archive_row": 2616552,
+      "source_id": "t3_1f7zks",
+      "subreddit": "prorevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2558794",
+      "archive_row": 2558794,
+      "source_id": "t3_1isbxc",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-722186",
+      "archive_row": 722186,
+      "source_id": "ca57rfe",
+      "subreddit": "protectandserve",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3177708",
+      "archive_row": 3177708,
+      "source_id": "t3_2x71b4",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2511037",
+      "archive_row": 2511037,
+      "source_id": "t3_newp8",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3768867",
+      "archive_row": 3768867,
+      "source_id": "t3_4pzm65",
+      "subreddit": "justnomil",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3785618",
+      "archive_row": 3785618,
+      "source_id": "t3_332j2q",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2470788",
+      "archive_row": 2470788,
+      "source_id": "t3_mthgu",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1183964",
+      "archive_row": 1183964,
+      "source_id": "cgejtnj",
+      "subreddit": "rpg",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-141509",
+      "archive_row": 141509,
+      "source_id": "c5zoydz",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2087348",
+      "archive_row": 2087348,
+      "source_id": "crpddna",
+      "subreddit": "destinythegame",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-1185316",
+      "archive_row": 1185316,
+      "source_id": "ck6z953",
+      "subreddit": "badroommates",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-400062",
+      "archive_row": 400062,
+      "source_id": "cqu78hu",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3544790",
+      "archive_row": 3544790,
+      "source_id": "t3_4ksmtu",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3576079",
+      "archive_row": 3576079,
+      "source_id": "t3_4zyzvr",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2172376",
+      "archive_row": 2172376,
+      "source_id": "cg7bspk",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-1748478",
+      "archive_row": 1748478,
+      "source_id": "cqbm7ph",
+      "subreddit": "unexpected",
+      "sampling_group": "subreddit",
+      "emotion_hint": "surprise"
+    },
+    {
+      "id": "webis-tldr-17-1495955",
+      "archive_row": 1495955,
+      "source_id": "c5ztctd",
+      "subreddit": "depression",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-1800599",
+      "archive_row": 1800599,
+      "source_id": "cgmq8w4",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2508776",
+      "archive_row": 2508776,
+      "source_id": "t3_n736g",
+      "subreddit": "skyrim",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2375327",
+      "archive_row": 2375327,
+      "source_id": "t3_ln2pl",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3496125",
+      "archive_row": 3496125,
+      "source_id": "t3_4dbawd",
+      "subreddit": "justnomil",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-956310",
+      "archive_row": 956310,
+      "source_id": "cnsmynt",
+      "subreddit": "mildlyinteresting",
+      "sampling_group": "subreddit",
+      "emotion_hint": "surprise"
+    },
+    {
+      "id": "webis-tldr-17-937421",
+      "archive_row": 937421,
+      "source_id": "c45y09k",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3653354",
+      "archive_row": 3653354,
+      "source_id": "t3_3117d4",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1292899",
+      "archive_row": 1292899,
+      "source_id": "cgg995m",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2403427",
+      "archive_row": 2403427,
+      "source_id": "t3_1hkzi2",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1692169",
+      "archive_row": 1692169,
+      "source_id": "clmdv0t",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-977654",
+      "archive_row": 977654,
+      "source_id": "cmi1rt5",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3121168",
+      "archive_row": 3121168,
+      "source_id": "t3_4e0za8",
+      "subreddit": "leagueoflegends",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2306026",
+      "archive_row": 2306026,
+      "source_id": "t3_15r3wt",
+      "subreddit": "birthcontrol",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2938577",
+      "archive_row": 2938577,
+      "source_id": "t3_1pfwzc",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3307255",
+      "archive_row": 3307255,
+      "source_id": "t3_25ww3r",
+      "subreddit": "wildstar",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3060583",
+      "archive_row": 3060583,
+      "source_id": "t3_55405h",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1760593",
+      "archive_row": 1760593,
+      "source_id": "c2edgb7",
+      "subreddit": "starcraft",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2475962",
+      "archive_row": 2475962,
+      "source_id": "t3_3g226u",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-421110",
+      "archive_row": 421110,
+      "source_id": "cphlzet",
+      "subreddit": "runescape",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-284364",
+      "archive_row": 284364,
+      "source_id": "c86mvcl",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3832917",
+      "archive_row": 3832917,
+      "source_id": "t3_cidbp",
+      "subreddit": "suicidewatch",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2229345",
+      "archive_row": 2229345,
+      "source_id": "t3_sxjjq",
+      "subreddit": "gaybros",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3577428",
+      "archive_row": 3577428,
+      "source_id": "t3_4fhn3a",
+      "subreddit": "glitch_in_the_matrix",
+      "sampling_group": "subreddit",
+      "emotion_hint": "surprise"
+    },
+    {
+      "id": "webis-tldr-17-3719782",
+      "archive_row": 3719782,
+      "source_id": "t3_1m0sw3",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3392301",
+      "archive_row": 3392301,
+      "source_id": "t3_1y2g9f",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2754331",
+      "archive_row": 2754331,
+      "source_id": "t3_16ov10",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2489947",
+      "archive_row": 2489947,
+      "source_id": "t3_13ycry",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2259244",
+      "archive_row": 2259244,
+      "source_id": "t3_3h95aw",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-498350",
+      "archive_row": 498350,
+      "source_id": "cnxj6y8",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2393713",
+      "archive_row": 2393713,
+      "source_id": "t3_3i4j66",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-2269615",
+      "archive_row": 2269615,
+      "source_id": "t3_3eqzl6",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-1488905",
+      "archive_row": 1488905,
+      "source_id": "cetza3n",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2066191",
+      "archive_row": 2066191,
+      "source_id": "c2usxip",
+      "subreddit": "psychology",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3103477",
+      "archive_row": 3103477,
+      "source_id": "t3_38fwaz",
+      "subreddit": "vent",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3223319",
+      "archive_row": 3223319,
+      "source_id": "t3_1srsgm",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2755629",
+      "archive_row": 2755629,
+      "source_id": "t3_3wqb8s",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3304610",
+      "archive_row": 3304610,
+      "source_id": "t3_3o8t00",
+      "subreddit": "glitch_in_the_matrix",
+      "sampling_group": "subreddit",
+      "emotion_hint": "surprise"
+    },
+    {
+      "id": "webis-tldr-17-1703333",
+      "archive_row": 1703333,
+      "source_id": "cmmvqaf",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2929521",
+      "archive_row": 2929521,
+      "source_id": "t3_512rnt",
+      "subreddit": "justnomil",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1008874",
+      "archive_row": 1008874,
+      "source_id": "chfzwni",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2047415",
+      "archive_row": 2047415,
+      "source_id": "c9g56ah",
+      "subreddit": "longdistance",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-1585340",
+      "archive_row": 1585340,
+      "source_id": "c4xkm57",
+      "subreddit": "upliftingnews",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-361429",
+      "archive_row": 361429,
+      "source_id": "ca533ym",
+      "subreddit": "adviceanimals",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2899233",
+      "archive_row": 2899233,
+      "source_id": "t3_2qrrp0",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-987277",
+      "archive_row": 987277,
+      "source_id": "ci9wpfz",
+      "subreddit": "upliftingnews",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2453421",
+      "archive_row": 2453421,
+      "source_id": "t3_1jx349",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-31356",
+      "archive_row": 31356,
+      "source_id": "c3gndl1",
+      "subreddit": "rant",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2475140",
+      "archive_row": 2475140,
+      "source_id": "t3_3di6bf",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2357368",
+      "archive_row": 2357368,
+      "source_id": "t3_s2mm8",
+      "subreddit": "parenting",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3304467",
+      "archive_row": 3304467,
+      "source_id": "t3_3o7vvs",
+      "subreddit": "beyondthebump",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3579460",
+      "archive_row": 3579460,
+      "source_id": "t3_4elphe",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-302131",
+      "archive_row": 302131,
+      "source_id": "cqjoiz0",
+      "subreddit": "mildlyinfuriating",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1982267",
+      "archive_row": 1982267,
+      "source_id": "c8ynwxj",
+      "subreddit": "confession",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-1676233",
+      "archive_row": 1676233,
+      "source_id": "c93c5a1",
+      "subreddit": "progresspics",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2977145",
+      "archive_row": 2977145,
+      "source_id": "t3_1wixli",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-382351",
+      "archive_row": 382351,
+      "source_id": "c7dhj55",
+      "subreddit": "diy",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2194939",
+      "archive_row": 2194939,
+      "source_id": "t3_tub79",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-721126",
+      "archive_row": 721126,
+      "source_id": "c7iefox",
+      "subreddit": "funny",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3032135",
+      "archive_row": 3032135,
+      "source_id": "t3_1pxgwz",
+      "subreddit": "mademesmile",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-198252",
+      "archive_row": 198252,
+      "source_id": "c8tz1xp",
+      "subreddit": "prorevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2183712",
+      "archive_row": 2183712,
+      "source_id": "cicbofp",
+      "subreddit": "mildlyinteresting",
+      "sampling_group": "subreddit",
+      "emotion_hint": "surprise"
+    },
+    {
+      "id": "webis-tldr-17-701834",
+      "archive_row": 701834,
+      "source_id": "cdtthgv",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3217618",
+      "archive_row": 3217618,
+      "source_id": "t3_2w0rug",
+      "subreddit": "badroommates",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-581204",
+      "archive_row": 581204,
+      "source_id": "cemwbrx",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1533212",
+      "archive_row": 1533212,
+      "source_id": "cdvdfbo",
+      "subreddit": "askmen",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2914907",
+      "archive_row": 2914907,
+      "source_id": "t3_203g6n",
+      "subreddit": "prorevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2520028",
+      "archive_row": 2520028,
+      "source_id": "t3_hchtn",
+      "subreddit": "cincinnati",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-2854735",
+      "archive_row": 2854735,
+      "source_id": "t3_bt3zi",
+      "subreddit": "happy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3148727",
+      "archive_row": 3148727,
+      "source_id": "t3_2gomgz",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-1077566",
+      "archive_row": 1077566,
+      "source_id": "cpccc7n",
+      "subreddit": "upliftingnews",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3448217",
+      "archive_row": 3448217,
+      "source_id": "t3_32krh7",
+      "subreddit": "talesfromthepizzaguy",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1751371",
+      "archive_row": 1751371,
+      "source_id": "c5ayfq2",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3477908",
+      "archive_row": 3477908,
+      "source_id": "t3_4rgi13",
+      "subreddit": "justnomil",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3113603",
+      "archive_row": 3113603,
+      "source_id": "t3_28igox",
+      "subreddit": "badroommates",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-61126",
+      "archive_row": 61126,
+      "source_id": "cmbi9fx",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3344272",
+      "archive_row": 3344272,
+      "source_id": "t3_2k7yyk",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3503966",
+      "archive_row": 3503966,
+      "source_id": "t3_4js0ft",
+      "subreddit": "prorevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1452925",
+      "archive_row": 1452925,
+      "source_id": "c8sfzhl",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-2247280",
+      "archive_row": 2247280,
+      "source_id": "t3_vuso8",
+      "subreddit": "randomactsofkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-3097480",
+      "archive_row": 3097480,
+      "source_id": "t3_4oua6o",
+      "subreddit": "relationships",
+      "sampling_group": "subreddit",
+      "emotion_hint": "sadness"
+    },
+    {
+      "id": "webis-tldr-17-977069",
+      "archive_row": 977069,
+      "source_id": "ckixf1l",
+      "subreddit": "reactiongifs",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3588316",
+      "archive_row": 3588316,
+      "source_id": "t3_4203oq",
+      "subreddit": "justnomil",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2720437",
+      "archive_row": 2720437,
+      "source_id": "t3_2cjvum",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-966262",
+      "archive_row": 966262,
+      "source_id": "ckh5jfa",
+      "subreddit": "upliftingnews",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-1774452",
+      "archive_row": 1774452,
+      "source_id": "c8f66kw",
+      "subreddit": "leagueoflegends",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-1450047",
+      "archive_row": 1450047,
+      "source_id": "c2zqzyb",
+      "subreddit": "randomkindness",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-1288827",
+      "archive_row": 1288827,
+      "source_id": "c79m2w5",
+      "subreddit": "psychonaut",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-382595",
+      "archive_row": 382595,
+      "source_id": "c7xk3bv",
+      "subreddit": "random_acts_of_amazon",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-777317",
+      "archive_row": 777317,
+      "source_id": "ca34u1c",
+      "subreddit": "raspberry_pi",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3530057",
+      "archive_row": 3530057,
+      "source_id": "t3_4vg78z",
+      "subreddit": "justnomil",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-2749363",
+      "archive_row": 2749363,
+      "source_id": "t3_1kcmwy",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1435679",
+      "archive_row": 1435679,
+      "source_id": "ciovwhl",
+      "subreddit": "coffee",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    },
+    {
+      "id": "webis-tldr-17-3801784",
+      "archive_row": 3801784,
+      "source_id": "t3_19e4kj",
+      "subreddit": "prorevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3821502",
+      "archive_row": 3821502,
+      "source_id": "t3_25z01x",
+      "subreddit": "talesfromcallcenters",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-3512803",
+      "archive_row": 3512803,
+      "source_id": "t3_504rls",
+      "subreddit": "pettyrevenge",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-1822752",
+      "archive_row": 1822752,
+      "source_id": "ci4hj2s",
+      "subreddit": "mildlyinteresting",
+      "sampling_group": "subreddit",
+      "emotion_hint": "surprise"
+    },
+    {
+      "id": "webis-tldr-17-592928",
+      "archive_row": 592928,
+      "source_id": "cg2c0tc",
+      "subreddit": "talesfromyourserver",
+      "sampling_group": "subreddit",
+      "emotion_hint": "anger"
+    },
+    {
+      "id": "webis-tldr-17-664520",
+      "archive_row": 664520,
+      "source_id": "c4wjbkg",
+      "subreddit": "aww",
+      "sampling_group": "subreddit",
+      "emotion_hint": "joy"
+    },
+    {
+      "id": "webis-tldr-17-585062",
+      "archive_row": 585062,
+      "source_id": "cprm7r1",
+      "subreddit": "smashbros",
+      "sampling_group": "broad",
+      "emotion_hint": null
+    }
+  ]
+}

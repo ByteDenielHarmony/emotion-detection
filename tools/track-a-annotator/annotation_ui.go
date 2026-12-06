@@ -116,6 +116,8 @@ func (m *app) annotationKey(key string) {
 	switch key {
 	case "tab", "shift+tab":
 		m.controls.reading = !m.controls.reading
+	case "t":
+		m.toggleTranslation()
 	case "pgup", "pgdown":
 		m.body.scroll(key)
 	case "home", "end", "up", "down":
@@ -138,12 +140,32 @@ func (m *app) annotationKey(key string) {
 	}
 }
 
+func (m *app) toggleTranslation() {
+	if m.alternate.content != "" {
+		m.body, m.alternate = m.alternate, m.body
+		m.translated = !m.translated
+	}
+}
+
+func (m *app) sampleTitle(title string) string {
+	switch {
+	case m.translated:
+		return "Translation (t Original, c Copy)"
+	case m.alternate.content != "":
+		return "Original (t Translation, c Copy)"
+	default:
+		return title + " (c Copy)"
+	}
+}
+
 func (m *app) workspace(width, height int) []string {
+	const controlsTitle = "Annotation (g Guidelines)"
 	live := m.screen == liveScreen
 	title := "Practice text"
 	if live {
 		title = "Summary"
 	}
+	title = m.sampleTitle(title)
 	if width >= 100 && height >= 8 {
 		m.controlColumns = 1
 		left := (width - 1) * 2 / 3
@@ -151,15 +173,19 @@ func (m *app) workspace(width, height int) []string {
 		if height >= 14 {
 			text := m.readingPane(left-4, height-2)
 			controls := append(m.controlLines(right-4, true), "", muted.Render(m.controls.status()))
+			if guide := m.guidelinesPreview(min(92, right-4), height-2-len(controls)-2); len(guide) > 0 {
+				controls = append(controls, "", m.glyphs.paneTitle(m.guidelinesHeading(), right-4, false))
+				controls = append(controls, guide...)
+			}
 			return joinPanes(
 				m.glyphs.panel(title, left, height, m.controls.reading, text),
-				m.glyphs.panel("Annotation", right, height, !m.controls.reading, controls),
+				m.glyphs.panel(controlsTitle, right, height, !m.controls.reading, controls),
 				left,
 			)
 		}
 		text := append([]string{m.glyphs.paneTitle(title, left, m.controls.reading)},
 			m.readingPane(left, height-1)...)
-		controls := append([]string{m.glyphs.paneTitle("Annotation", right, !m.controls.reading)},
+		controls := append([]string{m.glyphs.paneTitle(controlsTitle, right, !m.controls.reading)},
 			m.controlLines(right, false)...)
 		if len(controls) < height {
 			controls = append(controls, muted.Render(m.controls.status()))
@@ -176,20 +202,45 @@ func (m *app) workspace(width, height int) []string {
 		controlsHeight := len(controls) + 2
 		textHeight := height - controlsHeight
 		return append(
-			m.glyphs.panel(title, width, textHeight, m.controls.reading,
-				m.readingPane(width-4, textHeight-2)),
-			m.glyphs.panel("Annotation", width, controlsHeight, !m.controls.reading, controls)...,
+			m.stackedReading(title, width, textHeight, true),
+			m.glyphs.panel(controlsTitle, width, controlsHeight, !m.controls.reading, controls)...,
 		)
 	}
 
-	controls := append([]string{m.glyphs.paneTitle("Annotation", width, !m.controls.reading)},
+	controls := append([]string{m.glyphs.paneTitle(controlsTitle, width, !m.controls.reading)},
 		m.controlLines(width, false)...)
 	if height-len(controls) >= 6 {
 		controls = append(controls, muted.Render(m.controls.status()))
 	}
-	text := append([]string{m.glyphs.paneTitle(title, width, m.controls.reading)},
-		m.readingPane(width, max(1, height-len(controls)-1))...)
-	return append(text, controls...)
+	return append(m.stackedReading(title, width, height-len(controls), false), controls...)
+}
+
+func (m *app) stackedReading(title string, width, height int, bordered bool) []string {
+	frameRows, contentWidth := 1, width
+	if bordered {
+		frameRows, contentWidth = 2, width-4
+	}
+	readingRows := max(1, height-frameRows)
+	m.body.wrapTo(min(92, contentWidth-2))
+	// Only use rows left after the entire source text fits in the reading pane.
+	guide := m.guidelinesPreview(min(92, contentWidth), readingRows-len(m.body.lines)-frameRows)
+	if len(guide) > 0 {
+		readingRows -= len(guide) + frameRows
+	}
+	text := m.readingPane(contentWidth, readingRows)
+	if bordered {
+		lines := m.glyphs.panel(title, width, readingRows+frameRows, m.controls.reading, text)
+		if len(guide) > 0 {
+			lines = append(lines, m.glyphs.panel(m.guidelinesHeading(), width, len(guide)+frameRows, false, guide)...)
+		}
+		return lines
+	}
+	lines := append([]string{m.glyphs.paneTitle(title, width, m.controls.reading)}, text...)
+	if len(guide) > 0 {
+		lines = append(lines, m.glyphs.paneTitle(m.guidelinesHeading(), width, false))
+		lines = append(lines, guide...)
+	}
+	return lines
 }
 
 func (m *app) readingPane(width, height int) []string {

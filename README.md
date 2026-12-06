@@ -123,6 +123,68 @@ This reports package versions, CUDA availability, GPU memory, and BF16 support.
 Requesting unavailable CUDA is an error; `--device auto` allows CPU fallback.
 Training also checks the requested device, so running `doctor` first is optional.
 
+### Download raw datasets
+
+```bash
+# Download and verify all three datasets in one run.
+uv run --locked emotion data download --non-interactive
+
+# Download just one: semeval, goemotions, or webis.
+uv run --locked emotion data download --dataset goemotions --non-interactive
+```
+
+The command saves versioned files under `data/raw/` and verifies pinned SHA-256
+checksums. Valid local files are reused; invalid files are reported without
+being overwritten. It downloads the SemEval sources for English reference
+A/B/C, the official GoEmotions TSVs and per-annotator CSVs, and the 3.1 GB
+Webis-TLDR-17 ZIP from Zenodo.
+
+If the Webis download is interrupted, rerun the same command to continue from
+the saved `.part` file. If Zenodo returns the entire ZIP instead of the
+requested range, the download starts over. Only the complete archive that
+matches the pinned SHA-256 is made available as the final ZIP.
+
+The command keeps the Webis archive intact and the published GoEmotions splits
+as supplied. Use the existing commands below to prepare SemEval data.
+
+To draw the 100-summary Webis annotation pilot, download Webis and SemEval with
+`data download` first, then run:
+
+```bash
+uv run --locked python -m emotion_detection.datasets.webis_pilot \
+  data/processed/webis-tldr-17/pilot-v1
+```
+
+The sampler streams the pinned ZIP and uses fixed subreddit pools and a seeded
+random draw. Give annotators only `pilot-100.csv`; `selection.json` contains the
+sampling groups and source IDs for the coordinator.
+
+The first enrichment round is frozen in
+[`webis-round-01.csv`](data/processed/webis-tldr-17/round-01/webis-round-01.csv).
+Use [the Round 2 config](configs/webis/round-02.toml) with the same verified
+Webis and SemEval files:
+
+```bash
+uv run --locked python -m emotion_detection.datasets.webis_draw \
+  --config configs/webis/round-02.toml data/processed/webis-tldr-17/round-02
+```
+
+Use a new TOML file and output directory name for each round. The file sets the
+seed, the cap per subreddit for the whole batch, the broad quota, and each
+emotion group's subreddit names and quota. `exclude_subreddits` applies to
+all pools, including the broad draw. Groups are drawn in file order, then
+the broad sample. If a quota cannot be met, no batch is published.
+
+The sampler uses a single ID log at
+`data/processed/webis-tldr-17/drawn-ids.sqlite3`. It excludes the frozen pilot
+and all previous draws, even items discarded after annotation. Use the latest
+version of the log and have one coordinator run the draws. New CSVs contain
+`id,text`; add `translated_text` for Russian translations after selection.
+Commit the batch and updated ID log to distribute a draw. Keep the two human
+assessments, the AI assessment, and `selection.json` separate from the shared
+batch until both annotators submit. Then commit them alongside `resolved.csv`
+and `resolved.csv.inputs.json` once adjudication is complete.
+
 ### Prepare and check data
 
 ```bash
