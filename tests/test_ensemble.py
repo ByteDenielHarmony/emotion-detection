@@ -1,16 +1,24 @@
 """Offline English Track A ensemble tests use synthetic probability tables."""
 
+import json
+from dataclasses import replace
+from types import SimpleNamespace
+
 import numpy as np
 import pandas as pd
 import pytest
 
+from emotion_detection.datasets.reference_types import prepared_fingerprint
 from emotion_detection.datasets.sources import ENGLISH_LABELS
 from emotion_detection.experiments.ensemble import (
+    EnglishEnsembleOptions,
     _ensemble_variants,
     align_probability_tables,
     anger_error_overlap,
     average_probabilities,
     decode_probabilities,
+    evaluate_english_ensemble,
+    run_english_ensemble,
     select_threshold,
 )
 
@@ -147,3 +155,177 @@ def test_anger_error_overlap_counts_false_positives_and_negatives():
     pair = report["pairwise"]["left__right"]
     assert pair["false_positive_overlap"] == 1
     assert pair["false_negative_overlap"] == 1
+
+
+@pytest.fixture
+def ensemble_inputs(tmp_path, monkeypatch):
+    labels = np.tile([0, 1], (len(ENGLISH_LABELS), 1)).T
+    dev = _probs(["001", "002"], labels).assign(text=["dev one", "dev two"])
+    test = _probs(["003", "004"], labels).assign(text=["test one", "test two"])
+    data = SimpleNamespace(
+        label_names=ENGLISH_LABELS,
+        dev=dev,
+        test=test,
+        metadata={
+            "prepared_fingerprints": {
+                "dev": prepared_fingerprint(dev),
+                "test": prepared_fingerprint(test),
+            }
+        },
+    )
+    monkeypatch.setattr(
+        "emotion_detection.datasets.load_prepared_reference_dataset",
+        lambda *args, **kwargs: data,
+    )
+    calls = []
+
+    def load(member, *, device):
+        def predict(frame):
+            calls.append((member.kind, frame["id"].tolist()))
+            if member.kind == "bilstm":
+                values = np.full((len(frame), len(ENGLISH_LABELS)), 0.4)
+            else:
+                values = 0.1 + 0.8 * frame[list(ENGLISH_LABELS)].to_numpy()
+            return _probs(frame["id"].tolist(), values.astype(np.float32))
+
+        return SimpleNamespace(predict_proba=predict)
+
+    monkeypatch.setattr(
+        "emotion_detection.experiments.ensemble._load_member_model", load
+    )
+    paths = {
+        "modernbert": tmp_path / "modernbert/checkpoint",
+        "bilstm": tmp_path / "bilstm/checkpoint",
+        "xlm-roberta": tmp_path / "xlm-r/checkpoint",
+    }
+    for kind, path in paths.items():
+        path.mkdir(parents=True)
+        metadata = {"track": "a", "label_names": ENGLISH_LABELS}
+        if kind != "xlm-roberta":
+            metadata.update(experiment="english", model=kind)
+        (path / "metadata.json").write_text(json.dumps(metadata))
+        if kind == "bilstm":
+            (path / "model.pt").write_bytes(b"synthetic weights")
+        else:
+            (path / "config.json").write_text(json.dumps({"model_type": kind}))
+            (path / "tokenizer_config.json").write_text("{}")
+            (path / "tokenizer.json").write_text("{}")
+            (path / "model.safetensors").write_bytes(b"synthetic weights")
+    options = EnglishEnsembleOptions(
+        project_root=tmp_path,
+        modernbert_run=paths["modernbert"].parent,
+        bilstm_run=paths["bilstm"].parent,
+        xlm_roberta_checkpoint=paths["xlm-roberta"],
+        device="cpu",
+        run_id="first",
+    )
+    return options, paths, calls
+
+
+def test_ensemble_reuses_verified_caches_and_scores_selected_members(ensemble_inputs):
+    options, _, calls = ensemble_inputs
+    original = run_english_ensemble(options)
+    assert len(calls) == 3
+    calls.clear()
+    cached = run_english_ensemble(
+        replace(options, run_id="cached", probabilities_dir=original / "probabilities")
+    )
+    assert calls == []
+    assert (cached / "comparison.json").read_bytes() == (
+        original / "comparison.json"
+    ).read_bytes()
+    report = evaluate_english_ensemble(
+        cached, project_root=options.project_root, device="cpu"
+    )
+    assert report["members"] == ["xlm-roberta", "modernbert"]
+    assert report["metrics"]["macro_f1"] == 1
+    assert calls == [("xlm-roberta", ["003", "004"]), ("modernbert", ["003", "004"])]
+    with pytest.raises(FileExistsError, match="already exist"):
+        evaluate_english_ensemble(
+            cached, project_root=options.project_root, device="cpu"
+        )
+
+
+def test_ensemble_refuses_changed_checkpoint_and_mismatched_cache(ensemble_inputs):
+    options, paths, calls = ensemble_inputs
+    original = run_english_ensemble(options)
+    calls.clear()
+    (paths["xlm-roberta"] / "model.safetensors").write_bytes(b"different weights")
+    with pytest.raises(ValueError, match="does not match the saved ensemble"):
+        evaluate_english_ensemble(
+            original, project_root=options.project_root, device="cpu"
+        )
+    with pytest.raises(ValueError, match="cache uses a different"):
+        run_english_ensemble(
+            replace(
+                options, run_id="stale", probabilities_dir=original / "probabilities"
+            )
+        )
+    assert calls == []
+    assert not (original.parent / "stale").exists()
+
+
+def test_ensemble_refuses_cache_csv_with_a_mismatched_sidecar(ensemble_inputs):
+    options, _, calls = ensemble_inputs
+    original = run_english_ensemble(options)
+    cache_dir = original / "probabilities"
+    cache = cache_dir / "xlm-roberta_dev.csv"
+    probabilities = pd.read_csv(cache, dtype={"id": str})
+    probabilities.loc[0, "anger"] = 0.4
+    probabilities.to_csv(cache, index=False)
+    calls.clear()
+    with pytest.raises(ValueError, match="cache does not match"):
+        run_english_ensemble(
+            replace(options, run_id="tampered", probabilities_dir=cache_dir)
+        )
+    assert calls == []
+
+
+def test_legacy_ensemble_revalidates_saved_development_probabilities(ensemble_inputs):
+    options, _, calls = ensemble_inputs
+    original = run_english_ensemble(options)
+    metadata_path = original / "metadata.json"
+    metadata = json.loads(metadata_path.read_text())
+    del metadata["test_ready"]
+    metadata["schema_version"] = 1
+    for member in metadata["members"].values():
+        del member["checkpoint_fingerprint"]
+    metadata_path.write_text(json.dumps(metadata))
+    calls.clear()
+    report = evaluate_english_ensemble(
+        original, project_root=options.project_root, device="cpu"
+    )
+    assert report["threshold"] == metadata["selected"]["threshold"]
+    assert [ids for _, ids in calls] == [
+        ["001", "002"],
+        ["001", "002"],
+        ["003", "004"],
+        ["003", "004"],
+    ]
+
+
+def test_ensemble_cache_without_checkpoint_is_development_only(ensemble_inputs):
+    options, paths, calls = ensemble_inputs
+    original = run_english_ensemble(options)
+    (paths["xlm-roberta"] / "model.safetensors").unlink()
+    calls.clear()
+    cached = run_english_ensemble(
+        replace(
+            options, run_id="dev-only", probabilities_dir=original / "probabilities"
+        )
+    )
+    assert not json.loads((cached / "metadata.json").read_text())["test_ready"]
+    with pytest.raises(ValueError, match="development-only"):
+        evaluate_english_ensemble(
+            cached, project_root=options.project_root, device="cpu"
+        )
+    assert calls == []
+
+
+def test_ensemble_requires_xlm_roberta_in_xlm_slot(ensemble_inputs):
+    options, paths, calls = ensemble_inputs
+    with pytest.raises(ValueError, match="requires an XLM-RoBERTa checkpoint"):
+        run_english_ensemble(
+            replace(options, xlm_roberta_checkpoint=paths["modernbert"])
+        )
+    assert calls == []

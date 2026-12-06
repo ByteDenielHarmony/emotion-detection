@@ -15,7 +15,8 @@ def validate_crosslingual_checkpoint(model_name, target_language):
 
     Arbitrary external checkpoints still require a caller provenance review.
     """
-    metadata = Path(model_name) / "metadata.json"
+    checkpoint = Path(model_name).resolve()
+    metadata = checkpoint / "metadata.json"
     if metadata.is_file():
         previous = json.loads(metadata.read_text())
         provenance = previous.get("data", {}).get("provenance", {})
@@ -24,10 +25,25 @@ def validate_crosslingual_checkpoint(model_name, target_language):
             if previous.get("track") == "c"
             else [provenance.get("language")]
         )
-        if target_language in supervised:
-            raise ValueError(
-                "Track C cannot warm-start from target-language supervised training"
-            )
+    else:
+        supervised = []
+        # Older joint exports recorded provenance only beside the encoder.
+        parent_metadata = checkpoint.parent / "metadata.json"
+        if checkpoint.name == "encoder" and parent_metadata.is_file():
+            previous = json.loads(parent_metadata.read_text())
+            if previous.get("model") == "joint-modernbert":
+                supervised = [previous.get("language", "eng")]
+    if target_language in supervised:
+        raise ValueError(
+            "Track C cannot warm-start from target-language supervised training"
+        )
+
+
+def whole_epoch_count(epochs: float) -> int:
+    """Validate an epoch budget for models that train only full epochs."""
+    if not math.isfinite(epochs) or epochs < 1 or int(epochs) != epochs:
+        raise ValueError("epochs must be a positive whole number")
+    return int(epochs)
 
 
 def validate_training_control(

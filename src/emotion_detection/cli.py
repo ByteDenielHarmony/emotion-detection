@@ -370,7 +370,7 @@ def build_parser():
         "--epochs",
         type=_positive_float,
         default=2,
-        help="Training epochs (default: %(default)s)",
+        help="Whole training epochs (default: %(default)s)",
     )
     joint.add_argument(
         "--seed", type=int, default=42, help="Random seed (default: %(default)s)"
@@ -500,8 +500,8 @@ def build_parser():
         "--probabilities-dir",
         type=Path,
         help=(
-            "Optional directory of {member}_dev.csv sigmoid tables; "
-            "when present for a member, skips loading that checkpoint"
+            "Optional directory of {member}_dev.csv sigmoid tables and provenance "
+            "sidecars; caches without verified checkpoints are development-only"
         ),
     )
     ensemble_english.set_defaults(handler=_ensemble_english)
@@ -648,6 +648,9 @@ def _prepare_data(args):
             arguments.append("--non-interactive")
         return prepare_joint(arguments)
 
+    from emotion_detection.datasets.acquisition import AcquisitionError
+    from emotion_detection.datasets.sources import DEFAULT_RELEASE
+
     if args.dataset == "goemotions":
         if args.track not in (None, "a") or args.protocol is not None:
             raise ValueError(
@@ -656,15 +659,17 @@ def _prepare_data(args):
         if args.language not in (None, "eng"):
             raise ValueError("GoEmotions enrichment is English-only")
         from emotion_detection.datasets import prepare_goemotions_enrichment
-        from emotion_detection.datasets.sources import DEFAULT_RELEASE
 
-        data = prepare_goemotions_enrichment(
-            project_root=root,
-            release=args.release or DEFAULT_RELEASE,
-            max_examples=args.max_examples,
-            seed=args.seed,
-            interactive=False if args.non_interactive else None,
-        )
+        try:
+            data = prepare_goemotions_enrichment(
+                project_root=root,
+                release=args.release or DEFAULT_RELEASE,
+                max_examples=args.max_examples,
+                seed=args.seed,
+                interactive=False if args.non_interactive else None,
+            )
+        except AcquisitionError as error:
+            raise RuntimeError(str(error)) from error
         print(
             "Prepared GoEmotions-enriched English Track A training data "
             f"({data.metadata['selection']['enriched_train_rows']} train rows; "
@@ -677,9 +682,6 @@ def _prepare_data(args):
         iter_prepare_reference_datasets,
         prepare_reference_dataset,
     )
-    from emotion_detection.datasets.acquisition import AcquisitionError
-    from emotion_detection.datasets.sources import DEFAULT_RELEASE
-
     try:
         options = {
             "language": args.language or "eng",

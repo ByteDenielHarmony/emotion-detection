@@ -5,14 +5,13 @@ joint pipeline, which remains untouched. This module has no model dependency.
 """
 
 import csv
-import errno
 import hashlib
 import os
 import ssl
 import sys
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from http.client import HTTPException
 from pathlib import Path
@@ -22,6 +21,7 @@ from urllib.request import Request, urlopen
 import pandas as pd
 import pyarrow
 
+from emotion_detection._file_lock import exclusive_file_lock
 from emotion_detection.datasets.sources import SourceSpec
 
 _USER_AGENT = "emotion-detection/0.1.0"
@@ -92,22 +92,10 @@ def verify_source(path: Path, source: SourceSpec | RawSource) -> None:
 @contextmanager
 def lock_partial_file(partial: Path):
     lock_path = partial.with_name(f"{partial.name}.lock")
-    # Keep the lock file: removing it could let two processes lock different files.
-    # Closing the handle releases the OS lock, including after process exit.
-    with lock_path.open("ab") as lock:
+    with ExitStack() as stack:
         try:
-            if os.name == "nt":
-                import msvcrt
-
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError as error:
-            if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
-                raise
+            stack.enter_context(exclusive_file_lock(lock_path))
+        except BlockingIOError as error:
             raise AcquisitionError(
                 f"Another process is writing to {partial}; rerun when it finishes."
             ) from error

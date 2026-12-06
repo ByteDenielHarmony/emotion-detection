@@ -10,7 +10,11 @@ import pandas as pd
 import pytest
 import torch
 
-from emotion_detection.evaluation.reference import evaluate_reference_test
+from emotion_detection.evaluation.reference import (
+    evaluate_reference_test,
+    reserve_heldout_evaluation,
+    write_heldout_artifacts,
+)
 
 
 @pytest.fixture
@@ -161,3 +165,35 @@ def test_nonfinite_logits_do_not_create_metrics(selected_model, monkeypatch):
     with pytest.raises(ValueError, match="non-finite"):
         evaluate_reference_test(model, frame)
     assert not list(model.run_dir.glob("test_*"))
+
+
+def test_heldout_reservation_prevents_concurrent_scoring(selected_model):
+    model, frame = selected_model
+    with (
+        reserve_heldout_evaluation(model.run_dir),
+        pytest.raises(FileExistsError, match="already in progress"),
+    ):
+        evaluate_reference_test(model, frame)
+    assert model.calls == 0
+    evaluate_reference_test(model, frame)
+    assert model.calls == 1
+
+
+def test_failed_heldout_write_is_retryable(tmp_path, monkeypatch):
+    report = {"metrics": {"macro_f1": 1.0}}
+    predictions = pd.DataFrame({"id": ["sample"], "anger": [1]})
+
+    def fail_csv(*args, **kwargs):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(pd.DataFrame, "to_csv", fail_csv)
+        with (
+            reserve_heldout_evaluation(tmp_path),
+            pytest.raises(OSError, match="disk full"),
+        ):
+            write_heldout_artifacts(tmp_path, report, predictions, print_report=False)
+    assert not list(tmp_path.glob("test_*"))
+    with reserve_heldout_evaluation(tmp_path):
+        write_heldout_artifacts(tmp_path, report, predictions, print_report=False)
+    assert (tmp_path / "test_predictions.csv").is_file()

@@ -20,14 +20,19 @@ from emotion_detection.datasets.sources import DEFAULT_RELEASE, ENGLISH_LABELS
 from emotion_detection.evaluation.development import selected_development_record
 from emotion_detection.evaluation.reference import (
     require_matching_test_fingerprint,
+    require_unscored_run,
+    reserve_heldout_evaluation,
     write_heldout_artifacts,
 )
 from emotion_detection.models.english import (
     create_english_model,
+    load_english_checkpoint,
     require_english_model,
     supported_english_tracks,
 )
 from emotion_detection.reference_baselines.tasks import task_for_track
+from emotion_detection.reference_baselines.training import whole_epoch_count
+from emotion_detection.reference_baselines.transformer import resolve_device
 
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
@@ -53,18 +58,6 @@ class EnglishTrainingOptions:
 
 def _monitor(track):
     return "pearson" if track == "b" else "macro_f1"
-
-
-def _resolve_device(device):
-    import torch
-
-    if device not in {"auto", "cpu", "cuda"}:
-        raise ValueError("device must be 'auto', 'cpu', or 'cuda'")
-    if device == "cuda" and not torch.cuda.is_available():
-        raise ValueError("CUDA was requested but is not available")
-    if device == "auto":
-        return "cuda" if torch.cuda.is_available() else "cpu"
-    return device
 
 
 def _validate_run_id(run_id):
@@ -238,9 +231,9 @@ def _write_metadata(
             "monitor_direction": selected["direction"],
             "best_epoch": selected["epoch"],
             "global_step": selected.get("global_step"),
-            "mixed_precision": "no" if precision in {"fp32", "no"} else precision,
         }
     )
+    training.setdefault("mixed_precision", "no" if precision == "fp32" else precision)
     metadata["training"] = training
     path.write_text(
         json.dumps(metadata, indent=2, allow_nan=False) + "\n", encoding="utf-8"
@@ -261,7 +254,9 @@ def _prediction_frame(test_data, predicted, names):
     return predicted
 
 
-def _evaluate_test(model, data, *, run_dir, device, precision, selected):
+def _evaluate_test(
+    model, data, *, run_dir, device, precision, training_precision, selected
+):
     names = tuple(data.label_names)
     expected = data.metadata.get("prepared_fingerprints", {}).get("test")
     fingerprint = require_matching_test_fingerprint(data.test, expected)
@@ -291,7 +286,9 @@ def _evaluate_test(model, data, *, run_dir, device, precision, selected):
             "data_fingerprint": fingerprint,
             "device": device,
             "inference_precision": precision,
-            "training_precision": precision,
+            "training_precision": (
+                "fp32" if training_precision in {None, "no"} else training_precision
+            ),
         }
     )
     output = data.test[["id"]].copy()
@@ -335,7 +332,7 @@ def _train_one(options, data, *, output_dir, run_id, device):
         _require_checkpoint(run_dir)
         selected = _require_development_selection(run_dir, monitor)
         precision = _inference_precision(model)
-        _write_metadata(
+        metadata = _write_metadata(
             run_dir,
             options=options,
             data=data,
@@ -352,14 +349,16 @@ def _train_one(options, data, *, output_dir, run_id, device):
         try:
             _reset_cuda_peak(device)
             test_started = time.perf_counter()
-            _evaluate_test(
-                model,
-                data,
-                run_dir=run_dir,
-                device=device,
-                precision=precision,
-                selected=selected,
-            )
+            with reserve_heldout_evaluation(run_dir):
+                _evaluate_test(
+                    model,
+                    data,
+                    run_dir=run_dir,
+                    device=device,
+                    precision=precision,
+                    training_precision=metadata["training"]["mixed_precision"],
+                    selected=selected,
+                )
             test_seconds = time.perf_counter() - test_started
             test_peak = _cuda_peak_bytes(device)
         except (OSError, ValueError, RuntimeError) as error:
@@ -451,28 +450,6 @@ def _load_selected(options, tracks):
     return datasets
 
 
-def _load_english_checkpoint(model_name, checkpoint_dir, *, device):
-    if model_name == "modernbert":
-        from emotion_detection.models.modernbert import (
-            ModernBertTrackA,
-            ensure_modernbert_registered,
-        )
-
-        ensure_modernbert_registered()
-        return ModernBertTrackA.load(checkpoint_dir, device=device)
-    if model_name == "bilstm":
-        from emotion_detection.models.bilstm import (
-            BiLstmTrackA,
-            ensure_bilstm_registered,
-        )
-
-        ensure_bilstm_registered()
-        return BiLstmTrackA.load(checkpoint_dir, device=device)
-    raise ValueError(
-        f"No checkpoint loader is registered for English model {model_name!r}"
-    )
-
-
 def evaluate_english_run(
     run_dir,
     *,
@@ -502,13 +479,7 @@ def evaluate_english_run(
         raise ValueError("English run metadata must record track and model")
     selected = _require_development_selection(run, _monitor(track))
     _require_checkpoint(run)
-    if any(
-        (run / name).exists()
-        for name in ("test_metrics.json", "test_report.json", "test_predictions.csv")
-    ):
-        raise FileExistsError(
-            "Final test artifacts already exist; refusing to overwrite or rescore"
-        )
+    require_unscored_run(run)
 
     provenance = metadata.get("data", {}).get("provenance", {})
     prepared_release = release or provenance.get("release") or DEFAULT_RELEASE
@@ -529,25 +500,27 @@ def evaluate_english_run(
             "Prepared test data does not match the run's recorded fingerprint"
         )
 
-    resolved = _resolve_device(device)
+    resolved = resolve_device(device)
     model = None
     try:
-        model = _load_english_checkpoint(
-            model_name, run / "checkpoint", device=resolved
-        )
-        precision = _inference_precision(model)
-        _reset_cuda_peak(resolved)
-        started = time.perf_counter()
-        report = _evaluate_test(
-            model,
-            data,
-            run_dir=run,
-            device=resolved,
-            precision=precision,
-            selected=selected,
-        )
-        test_seconds = time.perf_counter() - started
-        test_peak = _cuda_peak_bytes(resolved)
+        with reserve_heldout_evaluation(run):
+            model = load_english_checkpoint(
+                model_name, run / "checkpoint", device=resolved
+            )
+            precision = _inference_precision(model)
+            _reset_cuda_peak(resolved)
+            started = time.perf_counter()
+            report = _evaluate_test(
+                model,
+                data,
+                run_dir=run,
+                device=resolved,
+                precision=precision,
+                training_precision=metadata.get("training", {}).get("mixed_precision"),
+                selected=selected,
+            )
+            test_seconds = time.perf_counter() - started
+            test_peak = _cuda_peak_bytes(resolved)
     finally:
         del model
         _release_memory()
@@ -583,6 +556,8 @@ def train_english(options: EnglishTrainingOptions) -> Path:
         raise ValueError("seed must be an integer")  # noqa: TRY004
     _validate_run_id(options.run_id)
     require_english_model(options.model)
+    if options.model == "bilstm":
+        whole_epoch_count(options.epochs)
     tracks = ("a", "b") if options.track == "all" else (options.track,)
     supported = supported_english_tracks(options.model)
     unsupported = [track for track in tracks if track not in supported]
@@ -593,7 +568,7 @@ def train_english(options: EnglishTrainingOptions) -> Path:
             f"English model {options.model!r} does not support track(s) {bad}; "
             f"supported: {allowed}"
         )
-    device = _resolve_device(options.device)
+    device = resolve_device(options.device)
     run_id = options.run_id or _new_run_id(options.track)
     root = _runs_root(options)
     destination = root / run_id

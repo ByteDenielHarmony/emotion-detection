@@ -1,6 +1,7 @@
 """Shared checkpoint initialization and a task-aware Hugging Face trainer."""
 
 from pathlib import Path
+from pickle import UnpicklingError
 
 import numpy as np
 import torch
@@ -43,6 +44,28 @@ def resolve_precision(precision: str, device: str) -> str:
     if precision == "bf16" and not torch.cuda.is_bf16_supported():
         raise ValueError("The CUDA device does not support BF16")
     return precision
+
+
+def load_tensor_checkpoint(path):
+    """Read project checkpoints containing only tensors and primitive metadata."""
+    try:
+        return torch.load(path, map_location="cpu", weights_only=True)
+    except UnpicklingError as error:
+        raise ValueError(f"Unsupported tensor checkpoint: {path}") from error
+
+
+def load_with_portable_attention(load, model_name, *, preferred="sdpa", **kwargs):
+    """Load a model with a Transformers attention backend that works on CPU."""
+    backends = ("eager", "sdpa") if preferred == "eager" else ("sdpa", "eager")
+    errors = []
+    for backend in backends:
+        try:
+            return load(model_name, attn_implementation=backend, **kwargs), backend
+        except (OSError, ValueError, RuntimeError, ImportError) as error:
+            errors.append(f"{backend}: {error}")
+    raise RuntimeError(
+        "Could not load model with portable attention: " + " | ".join(errors)
+    )
 
 
 def load_sequence_classifier(

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+import torch
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace
@@ -25,6 +26,9 @@ from emotion_detection.experiments.joint import (
     train_joint,
 )
 from emotion_detection.models.joint_modernbert import JointModernBert, joint_score
+from emotion_detection.reference_baselines.training import (
+    validate_crosslingual_checkpoint,
+)
 
 
 def tiny_joint_checkpoint(path: Path):
@@ -188,6 +192,13 @@ def test_fit_selects_best_development_epoch_and_predicts(
     assert (run / "checkpoint" / "model.pt").is_file()
     assert (run / "checkpoint" / "metadata.json").is_file()
     assert (run / "checkpoint" / "encoder").is_dir()
+    encoder = run / "checkpoint" / "encoder"
+    with pytest.raises(ValueError, match="target-language supervised"):
+        validate_crosslingual_checkpoint(encoder, "eng")
+    (encoder / "metadata.json").unlink()  # Legacy export only had the parent metadata.
+    with pytest.raises(ValueError, match="target-language supervised"):
+        validate_crosslingual_checkpoint(encoder, "eng")
+    validate_crosslingual_checkpoint(encoder, "deu")
     assert (run / "checkpoint" / "tokenizer").is_dir()
     predicted = model.predict(splits["test"])
     assert predicted["id"].tolist() == splits["test"]["id"].tolist()
@@ -199,6 +210,13 @@ def test_fit_selects_best_development_epoch_and_predicts(
     loaded = JointModernBert.load(run / "checkpoint", device="cpu")
     again = loaded.predict(splits["test"])
     assert again["id"].tolist() == predicted["id"].tolist()
+    assert loaded.model.encoder.config._attn_implementation == "sdpa"
+
+    odd_test = splits["test"].iloc[:3]
+    loaded.predict(odd_test, batch_size=1)
+    sample_mean = loaded.evaluation_loss
+    loaded.predict(odd_test, batch_size=2)
+    assert loaded.evaluation_loss == pytest.approx(sample_mean)
 
 
 def test_train_and_evaluate_joint_refuse_test_overwrite(
@@ -343,3 +361,82 @@ def test_presence_and_intensity_objectives_and_compare(
     assert "joint_score" in report["metrics"]["joint"]
     assert "joint_score" in report["metrics"]["separate"]
     assert "delta_joint_minus_separate" in report["metrics"]
+
+    joint_test = evaluate_joint_run(joint_run, project_root=tmp_path, device="cpu")
+    presence_test = evaluate_joint_run(
+        presence_run, project_root=tmp_path, device="cpu"
+    )
+    intensity_test = evaluate_joint_run(
+        intensity_run, project_root=tmp_path, device="cpu"
+    )
+    for run in (presence_run, intensity_run):
+        path = run / "test_predictions.csv"
+        pd.read_csv(path).iloc[::-1].to_csv(path, index=False)
+    options = JointCompareOptions(
+        project_root=tmp_path,
+        joint_run=joint_run,
+        presence_run=presence_run,
+        intensity_run=intensity_run,
+        device="cpu",
+        run_id="joint-compare-test",
+    )
+    compare = compare_joint_separate(options)
+    scores = json.loads((compare / "comparison.json").read_text())["test"]
+    assert scores["joint"]["joint_score"] == joint_test["metrics"]["joint_score"]
+    assert scores["separate"] == {
+        "macro_f1": presence_test["metrics"]["macro_f1"],
+        "pearson": intensity_test["metrics"]["pearson"],
+        "joint_score": joint_score(
+            presence_test["metrics"]["macro_f1"], intensity_test["metrics"]["pearson"]
+        ),
+    }
+
+    stale = presence_run / "test_report.json"
+    stale.write_text(json.dumps({**presence_test, "data_fingerprint": "different"}))
+    with pytest.raises(ValueError, match="test report does not match"):
+        compare_joint_separate(options)
+
+
+def test_joint_accumulation_scales_the_final_group(
+    tmp_path, tiny_checkpoint, monkeypatch
+):
+    splits, metadata = joint_frames()
+    train = pd.concat(
+        [
+            splits["train"],
+            splits["train"].iloc[:1].assign(id="extra", text="extra text"),
+        ],
+        ignore_index=True,
+    )
+    model = JointModernBert(
+        model_name=str(tiny_checkpoint), device="cpu", max_length=16
+    )
+    model.max_grad_norm = 10.0
+    observed_gradients = []
+
+    def constant_gradient_loss(*args):
+        return model.model.presence_head.bias[0]
+
+    def record_gradient(optimizer):
+        observed_gradients.append(float(model.model.presence_head.bias.grad[0]))
+
+    monkeypatch.setattr(model, "_loss", constant_gradient_loss)
+    monkeypatch.setattr(torch.optim.AdamW, "step", record_gradient)
+    model.fit(
+        train,
+        splits["dev"],
+        output_dir=tmp_path,
+        run_id="partial-batch",
+        seed=42,
+        epochs=1,
+        data_metadata=metadata,
+    )
+    assert observed_gradients == pytest.approx([1.0, 1.0])
+
+
+@pytest.mark.parametrize("epochs", [0.5, 1.5])
+def test_joint_rejects_fractional_epochs_before_data_load(tmp_path, epochs):
+    with pytest.raises(ValueError, match="positive whole number"):
+        train_joint(
+            JointTrainingOptions(project_root=tmp_path, device="cpu", epochs=epochs)
+        )

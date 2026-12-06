@@ -6,6 +6,7 @@ from cached probability tables). Hard label CSVs alone are not used as soft scor
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -17,9 +18,11 @@ from uuid import uuid4
 import numpy as np
 import pandas as pd
 
+from emotion_detection.datasets.reference_types import prepared_fingerprint
 from emotion_detection.datasets.sources import DEFAULT_RELEASE, ENGLISH_LABELS
 from emotion_detection.evaluation.metrics import multilabel_diagnostics
 from emotion_detection.evaluation.reporting import format_classification_report
+from emotion_detection.models.english import load_english_checkpoint
 from emotion_detection.reference_baselines.tasks import BinaryEmotionTask
 
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
@@ -68,34 +71,70 @@ def _require_run_id(run_id: str | None) -> str:
     return run_id
 
 
-def _checkpoint_of_english_run(run_dir: Path) -> Path:
-    checkpoint = run_dir / "checkpoint"
-    if not (checkpoint / "metadata.json").is_file():
-        raise FileNotFoundError(f"English run is missing checkpoint metadata: {run_dir}")
-    return checkpoint
+def _file_fingerprint(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def _checkpoint_fingerprint(member: EnsembleMember) -> str | None:
+    """Validate the member family and fingerprint a complete local export."""
+    checkpoint = member.checkpoint
+    metadata_path = checkpoint / "metadata.json"
+    if not metadata_path.is_file():
+        return None
+    metadata = _read_json(metadata_path)
+    if (
+        metadata.get("track") != "a"
+        or tuple(metadata.get("label_names", ())) != ENGLISH_LABELS
+    ):
+        raise ValueError(f"{member.name} requires an English Track A checkpoint")
+    if member.kind == "xlm-roberta":
+        config_path = checkpoint / "config.json"
+        if not config_path.is_file():
+            return None
+        model_type = _read_json(config_path).get("model_type")
+        if model_type not in {"xlm-roberta", "xlm-roberta-xl"}:
+            raise ValueError("The XLM-RoBERTa member requires an XLM-RoBERTa checkpoint")
+    elif (
+        metadata.get("experiment") != "english" or metadata.get("model") != member.kind
+    ):
+        raise ValueError(f"Expected an English {member.kind} checkpoint")
+
+    if member.kind == "bilstm":
+        if not (checkpoint / "model.pt").is_file():
+            return None
+    else:
+        required = ("config.json", "tokenizer_config.json")
+        if not all((checkpoint / name).is_file() for name in required):
+            return None
+        tokenizers = ("tokenizer.json", "sentencepiece.bpe.model", "tokenizer.model")
+        if not any((checkpoint / name).is_file() for name in tokenizers):
+            return None
+        for name in ("model.safetensors", "pytorch_model.bin"):
+            index = checkpoint / f"{name}.index.json"
+            if (checkpoint / name).is_file():
+                break
+            if index.is_file():
+                shards = _read_json(index).get("weight_map", {}).values()
+                if shards and all((checkpoint / shard).is_file() for shard in shards):
+                    break
+        else:
+            return None
+
+    files = sorted(
+        (path.relative_to(checkpoint).as_posix(), _file_fingerprint(path))
+        for path in checkpoint.rglob("*")
+        if path.is_file()
+    )
+    return hashlib.sha256(json.dumps(files).encode("utf-8")).hexdigest()
 
 
 def _load_member_model(member: EnsembleMember, *, device: str):
     if member.kind == "xlm-roberta":
         from emotion_detection.reference_baselines import load_reference_model
 
-        model = load_reference_model(member.checkpoint, device=device)
-        if getattr(model, "track", None) != "a":
-            raise ValueError("XLM-RoBERTa ensemble member must be a Track A checkpoint")
-        if tuple(model.label_names) != ENGLISH_LABELS:
-            raise ValueError(
-                "XLM-RoBERTa checkpoint label order must match the English schema"
-            )
-        return model
-    if member.kind == "modernbert":
-        from emotion_detection.models.modernbert import ModernBertTrackA
-
-        return ModernBertTrackA.load(member.checkpoint, device=device)
-    if member.kind == "bilstm":
-        from emotion_detection.models.bilstm import BiLstmTrackA
-
-        return BiLstmTrackA.load(member.checkpoint, device=device)
-    raise ValueError(f"Unsupported ensemble member kind: {member.kind}")
+        return load_reference_model(member.checkpoint, device=device)
+    return load_english_checkpoint(member.kind, member.checkpoint, device=device)
 
 
 def _validate_probability_frame(
@@ -107,10 +146,10 @@ def _validate_probability_frame(
     missing = [name for name in names if name not in predicted.columns]
     if missing:
         raise ValueError("Probability frame missing emotions: " + ", ".join(missing))
-    ordered = predicted[["id", *names]].copy()
+    ordered = predicted[["id", *names]].astype(dict.fromkeys(names, "float64"))
     if reference_ids is not None and ordered["id"].tolist() != reference_ids:
         raise ValueError("Probability predictions do not preserve input IDs/order")
-    values = ordered[names].to_numpy(dtype=np.float64)
+    values = ordered[names].to_numpy()
     if not np.isfinite(values).all():
         raise ValueError("Probability predictions contain non-finite values")
     if (values < 0).any() or (values > 1).any():
@@ -127,8 +166,35 @@ def _probability_frame(model, frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def _load_probability_csv(path: Path, *, reference_ids: list) -> pd.DataFrame:
-    table = pd.read_csv(path)
+    table = pd.read_csv(path, dtype=str, keep_default_na=False)
     return _validate_probability_frame(table, reference_ids=reference_ids)
+
+
+def _read_probability_cache(
+    path, member, frame, dev_fingerprint, checkpoint_fingerprint
+):
+    """Load a cache and verify its provenance when the sidecar is available."""
+    manifest_path = path.with_suffix(".json")
+    verified = None
+    if manifest_path.is_file():
+        manifest = _read_json(manifest_path)
+        if (
+            manifest.get("schema_version") != 1
+            or manifest.get("member") != member.name
+            or manifest.get("dev_fingerprint") != dev_fingerprint
+            or manifest.get("csv_fingerprint") != _file_fingerprint(path)
+        ):
+            raise ValueError(
+                f"Probability cache does not match {member.name} development data: {path}"
+            )
+        cached_checkpoint = manifest.get("checkpoint_fingerprint")
+        if cached_checkpoint and checkpoint_fingerprint:
+            if cached_checkpoint != checkpoint_fingerprint:
+                raise ValueError(
+                    f"Probability cache uses a different {member.name} checkpoint: {path}"
+                )
+            verified = checkpoint_fingerprint
+    return _load_probability_csv(path, reference_ids=frame["id"].tolist()), verified
 
 
 def align_probability_tables(tables: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
@@ -282,12 +348,10 @@ def _member_specs(options: EnglishEnsembleOptions, root: Path) -> list[EnsembleM
         [
             EnsembleMember(
                 "modernbert",
-                _checkpoint_of_english_run(modernbert_run),
+                modernbert_run / "checkpoint",
                 "modernbert",
             ),
-            EnsembleMember(
-                "bilstm", _checkpoint_of_english_run(bilstm_run), "bilstm"
-            ),
+            EnsembleMember("bilstm", bilstm_run / "checkpoint", "bilstm"),
         ]
     )
     return members
@@ -345,39 +409,41 @@ def run_english_ensemble(options: EnglishEnsembleOptions) -> Path:
         else _resolve(options.probabilities_dir, root)
     )
     data = _load_prepared_dev(root, options.release)
-    reference_ids = data.dev["id"].tolist()
+    dev_fingerprint = prepared_fingerprint(data.dev)
     targets = BinaryEmotionTask().targets(data.dev, ENGLISH_LABELS)
-    run_dir.mkdir(parents=True, exist_ok=False)
-    probability_dir = run_dir / "probabilities"
-    probability_dir.mkdir()
-
     tables = {}
     member_sources = {}
     individual_reports = {}
     individual_predictions = {}
     individual_thresholds = {}
     for member in members:
+        checkpoint_fingerprint = _checkpoint_fingerprint(member)
         cached = None if cached_dir is None else cached_dir / f"{member.name}_dev.csv"
         if cached is not None and cached.is_file():
-            probabilities = _load_probability_csv(cached, reference_ids=reference_ids)
-            member_sources[member.name] = f"cached:{cached}"
+            probabilities, verified = _read_probability_cache(
+                cached, member, data.dev, dev_fingerprint, checkpoint_fingerprint
+            )
+            probability_source = f"cached:{cached}"
         else:
-            if not (member.checkpoint / "metadata.json").is_file():
+            if checkpoint_fingerprint is None:
                 raise FileNotFoundError(
-                    f"Missing checkpoint metadata for {member.name}: {member.checkpoint}. "
-                    "Stage 1 XLM-RoBERTa needs the exported Track A checkpoint directory "
-                    "(weights + metadata), not the results-only zip. "
-                    "Alternatively pass --probabilities-dir with "
-                    f"{member.name}_dev.csv."
+                    f"Missing or incomplete {member.name} checkpoint: {member.checkpoint}. "
+                    "Supply the exported checkpoint or a development cache via "
+                    f"--probabilities-dir with {member.name}_dev.csv."
                 )
             model = _load_member_model(member, device=options.device)
             try:
                 probabilities = _probability_frame(model, data.dev)
             finally:
                 del model
-            member_sources[member.name] = f"checkpoint:{member.checkpoint}"
-        path = probability_dir / f"{member.name}_dev.csv"
-        probabilities.to_csv(path, index=False, lineterminator="\n")
+            verified = checkpoint_fingerprint
+            probability_source = f"checkpoint:{member.checkpoint}"
+        member_sources[member.name] = {
+            "kind": member.kind,
+            "checkpoint": str(member.checkpoint),
+            "probability_source": probability_source,
+            "checkpoint_fingerprint": verified,
+        }
         tables[member.name] = probabilities
         threshold, report = select_threshold(
             probabilities, targets, grid=options.threshold_grid
@@ -482,6 +548,24 @@ def run_english_ensemble(options: EnglishEnsembleOptions) -> Path:
         emotion_index=anger_index,
     )
 
+    run_dir.mkdir(parents=True, exist_ok=False)
+    probability_dir = run_dir / "probabilities"
+    probability_dir.mkdir()
+    for name, probabilities in tables.items():
+        path = probability_dir / f"{name}_dev.csv"
+        probabilities.to_csv(path, index=False, lineterminator="\n")
+        checkpoint_fingerprint = member_sources[name]["checkpoint_fingerprint"]
+        _write_json(
+            path.with_suffix(".json"),
+            {
+                "schema_version": 1,
+                "member": name,
+                "dev_fingerprint": dev_fingerprint,
+                "csv_fingerprint": _file_fingerprint(path),
+                "checkpoint_fingerprint": checkpoint_fingerprint,
+            },
+        )
+
     predictions = data.dev[["id"]].copy()
     for index, name in enumerate(ENGLISH_LABELS):
         predictions[name] = selected_predicted[:, index]
@@ -546,22 +630,19 @@ def run_english_ensemble(options: EnglishEnsembleOptions) -> Path:
         },
     }
     _write_json(run_dir / "comparison.json", comparison)
+    test_ready = all(
+        member_sources[name]["checkpoint_fingerprint"] for name in selected_members
+    )
     metadata = {
-        "schema_version": 1,
+        "schema_version": 2,
         "experiment": "english-ensemble",
         "track": "a",
         "language": "eng",
         "label_names": list(ENGLISH_LABELS),
         "device": options.device,
         "release": options.release,
-        "members": {
-            member.name: {
-                "kind": member.kind,
-                "checkpoint": str(member.checkpoint),
-                "probability_source": member_sources[member.name],
-            }
-            for member in members
-        },
+        "members": member_sources,
+        "test_ready": test_ready,
         "threshold_grid": list(options.threshold_grid),
         "selected": comparison["selected"],
         "data": {
@@ -613,6 +694,12 @@ def run_english_ensemble(options: EnglishEnsembleOptions) -> Path:
         f"include_bilstm={include_bilstm}",
         flush=True,
     )
+    if not test_ready:
+        print(
+            "Development-only ensemble: selected members need verified checkpoint "
+            "provenance for held-out evaluation.",
+            flush=True,
+        )
     return run_dir
 
 
@@ -624,62 +711,109 @@ def evaluate_english_ensemble(
     release=None,
 ) -> dict:
     """Score the selected development ensemble once on prepared held-out test data."""
+    from emotion_detection.evaluation.reference import reserve_heldout_evaluation
+
+    root = Path(project_root or Path.cwd()).resolve()
+    run = _resolve(Path(run_dir), root)
+    with reserve_heldout_evaluation(run):
+        return _evaluate_ensemble_test(run, root, device=device, release=release)
+
+
+def _evaluate_ensemble_test(run, root, *, device, release):
     from emotion_detection.datasets import load_prepared_reference_dataset
     from emotion_detection.evaluation.reference import (
         require_matching_test_fingerprint,
         write_heldout_artifacts,
     )
+    from emotion_detection.reference_baselines.transformer import resolve_device
 
-    root = Path(project_root or Path.cwd()).resolve()
-    run = _resolve(Path(run_dir), root)
     metadata = _read_json(run / "metadata.json")
     if metadata.get("experiment") != "english-ensemble":
         raise ValueError("evaluate ensemble requires an english-ensemble run directory")
-    if any(
-        (run / name).exists()
-        for name in ("test_metrics.json", "test_report.json", "test_predictions.csv")
-    ):
-        raise FileExistsError(
-            "Final test artifacts already exist; refusing to overwrite or rescore"
+    if metadata.get("test_ready") is False:
+        raise ValueError(
+            "This ensemble is development-only; rerun ensemble selection with "
+            "verified checkpoints or matching development cache sidecars"
         )
     selected = metadata.get("selected") or {}
     members = tuple(selected.get("members") or ())
     threshold = selected.get("threshold")
     if not members or threshold is None:
         raise ValueError("Ensemble run metadata is missing the selected configuration")
+    threshold = float(threshold)
+    if not math.isfinite(threshold) or not 0 <= threshold <= 1:
+        raise ValueError("threshold must be between 0 and 1")
+    if any(name not in {"xlm-roberta", "modernbert", "bilstm"} for name in members):
+        raise ValueError("Ensemble run has an unsupported selected member")
+    device = resolve_device(device)
 
     prepared_release = release or metadata.get("release") or DEFAULT_RELEASE
     data = load_prepared_reference_dataset(
         "a", "eng", release=prepared_release, project_root=root
     )
-    expected = (
-        metadata.get("data", {})
-        .get("provenance", {})
-        .get("prepared_fingerprints", {})
-        .get("test")
-    )
-    fingerprint = require_matching_test_fingerprint(data.test, expected)
+    provenance = metadata.get("data", {}).get("provenance", {})
+    fingerprints = provenance.get("prepared_fingerprints", {})
+    fingerprint = require_matching_test_fingerprint(data.test, fingerprints.get("test"))
+    if prepared_fingerprint(data.dev) != fingerprints.get("dev"):
+        raise ValueError("Prepared development data does not match the saved ensemble")
 
-    member_meta = metadata.get("members") or {}
-    tables = {}
+    # Preflight every selected member before running any held-out inference.
+    specs = []
+    legacy_members = []
+    test_paths = {name: f"probabilities/{name}_test.csv" for name in members}
     for name in members:
-        info = member_meta.get(name)
-        if not info:
+        if (run / test_paths[name]).exists():
+            raise FileExistsError(f"Final test probabilities already exist for {name}")
+        info = metadata.get("members", {}).get(name)
+        if not info or info.get("kind") != name:
             raise ValueError(f"Ensemble metadata is missing member {name!r}")
         member = EnsembleMember(name, Path(info["checkpoint"]), info["kind"])
+        current = _checkpoint_fingerprint(member)
+        if current is None:
+            raise FileNotFoundError(
+                f"Missing or incomplete selected checkpoint: {member.checkpoint}"
+            )
+        if metadata.get("schema_version") == 1:
+            legacy_members.append(member)
+        elif current != info.get("checkpoint_fingerprint"):
+            raise ValueError(
+                f"{name} checkpoint does not match the saved ensemble selection"
+            )
+        specs.append(member)
+
+    # Legacy runs did not record weight hashes. Verify their saved development
+    # probabilities against the current checkpoints without retuning thresholds.
+    for member in legacy_members:
         model = _load_member_model(member, device=device)
         try:
-            tables[name] = _probability_frame(model, data.test)
+            current_dev = _probability_frame(model, data.dev)
         finally:
             del model
-        tables[name].to_csv(
-            run / "probabilities" / f"{name}_test.csv",
-            index=False,
-            lineterminator="\n",
+        saved_dev = _load_probability_csv(
+            run / "probabilities" / f"{member.name}_dev.csv",
+            reference_ids=data.dev["id"].tolist(),
         )
+        if not np.allclose(
+            current_dev[list(ENGLISH_LABELS)],
+            saved_dev[list(ENGLISH_LABELS)],
+            atol=1e-6,
+            rtol=1e-5,
+        ):
+            raise ValueError(
+                f"Legacy ensemble probabilities do not match {member.name}; "
+                "rerun development ensemble selection"
+            )
+
+    tables = {}
+    for member in specs:
+        model = _load_member_model(member, device=device)
+        try:
+            tables[member.name] = _probability_frame(model, data.test)
+        finally:
+            del model
     tables = align_probability_tables(tables)
     probabilities = average_probabilities(tables, members)
-    predicted = decode_probabilities(probabilities, float(threshold))
+    predicted = decode_probabilities(probabilities, threshold)
     targets = BinaryEmotionTask().targets(data.test, ENGLISH_LABELS)
     report = multilabel_diagnostics(targets, predicted, ENGLISH_LABELS)
     report.update(
@@ -693,7 +827,7 @@ def evaluate_english_ensemble(
             "direction": "maximize",
             "selection_split": "dev",
             "track": "a",
-            "threshold": float(threshold),
+            "threshold": threshold,
             "members": list(members),
             "ensemble_name": selected.get("name"),
             "rows": len(data.test),
@@ -704,4 +838,9 @@ def evaluate_english_ensemble(
     output = data.test[["id"]].copy()
     for index, name in enumerate(ENGLISH_LABELS):
         output[name] = predicted[:, index]
-    return write_heldout_artifacts(run, report, output)
+    return write_heldout_artifacts(
+        run,
+        report,
+        output,
+        extra_predictions={test_paths[name]: tables[name] for name in members},
+    )

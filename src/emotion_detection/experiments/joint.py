@@ -4,15 +4,12 @@ from __future__ import annotations
 
 import gc
 import json
-import math
 import re
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
-
-import pandas as pd
 
 from emotion_detection.datasets.joint import (
     intensity_targets,
@@ -23,6 +20,12 @@ from emotion_detection.datasets.sources import ENGLISH_LABELS
 from emotion_detection.evaluation.metrics import (
     intensity_diagnostics,
     multilabel_diagnostics,
+)
+from emotion_detection.evaluation.reference import (
+    TEST_ARTIFACTS,
+    require_matching_test_fingerprint,
+    reserve_heldout_evaluation,
+    write_heldout_artifacts,
 )
 from emotion_detection.evaluation.reporting import format_classification_report
 from emotion_detection.models.joint_modernbert import (
@@ -35,6 +38,8 @@ from emotion_detection.models.joint_modernbert import (
     objective_from_experiment,
     resolve_objective,
 )
+from emotion_detection.reference_baselines.training import whole_epoch_count
+from emotion_detection.reference_baselines.transformer import resolve_device
 
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _JOINT_EXPERIMENTS = {
@@ -64,18 +69,6 @@ class JointCompareOptions:
     intensity_run: Path = field(default_factory=Path)
     device: str = "auto"
     run_id: str | None = None
-
-
-def _resolve_device(device):
-    import torch
-
-    if device not in {"auto", "cpu", "cuda"}:
-        raise ValueError("device must be 'auto', 'cpu', or 'cuda'")
-    if device == "cuda" and not torch.cuda.is_available():
-        raise ValueError("CUDA was requested but is not available")
-    if device == "auto":
-        return "cuda" if torch.cuda.is_available() else "cpu"
-    return device
 
 
 def _require_run_id(run_id, *, prefix="joint-ab"):
@@ -123,9 +116,8 @@ def _objective_of_run(metadata: dict) -> str:
 def train_joint(options: JointTrainingOptions) -> Path:
     """Fit joint or single-head ModernBERT on prepared joint A+B data."""
     root = Path(options.project_root).resolve()
-    device = _resolve_device(options.device)
-    if not math.isfinite(options.epochs) or options.epochs <= 0:
-        raise ValueError("epochs must be positive and finite")
+    device = resolve_device(options.device)
+    epochs = whole_epoch_count(options.epochs)
     objective = resolve_objective(options.objective)
     monitor = options.monitor
     if monitor is None:
@@ -153,33 +145,28 @@ def train_joint(options: JointTrainingOptions) -> Path:
             output_dir=root / "output/runs",
             run_id=run_id,
             seed=options.seed,
-            epochs=options.epochs,
+            epochs=epochs,
             monitor=monitor,
             data_metadata=data.metadata,
         )
         fit_seconds = time.perf_counter() - started
-        run_dir = root / "output/runs" / run_id
-        metadata = json.loads((run_dir / "metadata.json").read_text(encoding="utf-8"))
-        resources = metadata.get("resources")
-        if not isinstance(resources, dict):
-            resources = {}
-        resources.update(
-            {
-                "device": device,
-                "fit_seconds": fit_seconds,
-                "test_seconds": None,
-            }
-        )
-        metadata["resources"] = resources
-        (run_dir / "metadata.json").write_text(
-            json.dumps(metadata, indent=2, allow_nan=False) + "\n", encoding="utf-8"
-        )
-        if not options.skip_test:
-            evaluate_joint_run(run_dir, project_root=root, device=device)
-        return run_dir
     finally:
         del model
         _release_memory()
+
+    run_dir = root / "output/runs" / run_id
+    metadata = _read_run_metadata(run_dir)
+    metadata["resources"] = {
+        "device": device,
+        "fit_seconds": fit_seconds,
+        "test_seconds": None,
+    }
+    (run_dir / "metadata.json").write_text(
+        json.dumps(metadata, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
+    if not options.skip_test:
+        evaluate_joint_run(run_dir, project_root=root, device=device)
+    return run_dir
 
 
 def _build_test_report(
@@ -221,6 +208,9 @@ def _build_test_report(
         )
     if "macro_f1" in metrics and "pearson" in metrics:
         metrics["joint_score"] = joint_score(metrics["macro_f1"], metrics["pearson"])
+    monitor = metadata.get("training", {}).get(
+        "monitor", DEFAULT_MONITOR_BY_OBJECTIVE[objective]
+    )
     report = {
         "schema_version": 1,
         "experiment": experiment_for_objective(objective),
@@ -228,12 +218,8 @@ def _build_test_report(
         "status": "completed",
         "split": "test",
         "checkpoint": "checkpoint",
-        "monitor": metadata.get("training", {}).get(
-            "monitor", DEFAULT_MONITOR_BY_OBJECTIVE[objective]
-        ),
-        "direction": "maximize"
-        if metadata.get("training", {}).get("monitor", "loss") != "loss"
-        else "minimize",
+        "monitor": monitor,
+        "direction": "minimize" if monitor == "loss" else "maximize",
         "selection_split": "dev",
         "track": "joint",
         "threshold": metadata.get("threshold", 0.5),
@@ -276,16 +262,13 @@ def evaluate_joint_run(
     """Score a saved joint/single-head checkpoint once on prepared joint test data."""
     root = Path(project_root or Path.cwd()).resolve()
     run = _resolve_run(run_dir, project_root=root)
+    with reserve_heldout_evaluation(run):
+        return _evaluate_joint_test(run, root, device=device)
+
+
+def _evaluate_joint_test(run, root, *, device):
     metadata = _read_run_metadata(run)
     objective = _objective_of_run(metadata)
-    if any(
-        (run / name).exists()
-        for name in ("test_metrics.json", "test_report.json", "test_predictions.csv")
-    ):
-        raise FileExistsError(
-            "Final test artifacts already exist; refusing to overwrite or rescore"
-        )
-
     data = load_prepared_joint_dataset(project_root=root)
     expected = (
         metadata.get("data", {})
@@ -293,44 +276,26 @@ def evaluate_joint_run(
         .get("prepared_fingerprints", {})
         .get("test")
     )
-    actual = data.metadata.get("prepared_fingerprints", {}).get("test")
-    if not expected or expected != actual:
-        raise ValueError(
-            "Prepared joint test data does not match the run's recorded fingerprint"
-        )
+    fingerprint = require_matching_test_fingerprint(data.test, expected)
 
-    resolved = _resolve_device(device)
+    resolved = resolve_device(device)
     model = None
     started = time.perf_counter()
     try:
         model = JointModernBert.load(run / "checkpoint", device=resolved)
         predicted = model.predict(data.test)
+        if predicted["id"].tolist() != data.test["id"].tolist():
+            raise ValueError("Joint test predictions do not preserve input IDs/order")
         report, output, presence_report, intensity_report = _build_test_report(
             metadata=metadata,
             objective=objective,
             predicted=predicted,
             frame=data.test,
-            fingerprint=actual,
+            fingerprint=fingerprint,
             device=resolved,
             evaluation_loss=model.evaluation_loss,
         )
-        artifacts = (
-            run / "test_metrics.json",
-            run / "test_report.json",
-            run / "test_predictions.csv",
-        )
-        if any(path.exists() for path in artifacts):
-            raise FileExistsError(
-                "Final test artifacts already exist; refusing to overwrite or rescore"
-            )
-        artifacts[0].write_text(
-            json.dumps(report["metrics"], indent=2, allow_nan=False) + "\n",
-            encoding="utf-8",
-        )
-        artifacts[1].write_text(
-            json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
-        )
-        output.to_csv(artifacts[2], index=False, mode="x", lineterminator="\n")
+        write_heldout_artifacts(run, report, output, print_report=False)
         metrics = report["metrics"]
         if presence_report is not None:
             print(
@@ -343,8 +308,8 @@ def evaluate_joint_run(
                         "label_names": list(ENGLISH_LABELS),
                         "support": presence_report["support"],
                         "confusion_matrices": presence_report["confusion_matrices"],
-                        "monitor": "macro_f1",
-                        "direction": "maximize",
+                        "monitor": report["monitor"],
+                        "direction": report["direction"],
                         "split": "test",
                         "epoch": None,
                         "global_step": None,
@@ -374,8 +339,8 @@ def evaluate_joint_run(
                         "undefined_correlations": intensity_report.get(
                             "undefined_correlations", []
                         ),
-                        "monitor": "pearson",
-                        "direction": "maximize",
+                        "monitor": report["monitor"],
+                        "direction": report["direction"],
                         "split": "test",
                         "epoch": None,
                         "global_step": None,
@@ -399,9 +364,18 @@ def evaluate_joint_run(
         _release_memory()
 
 
-def _score_frame(model, frame):
-    predicted = model.predict(frame)
-    return predicted, float(model.evaluation_loss)
+def _predict_development(run, frame, *, device):
+    model = JointModernBert.load(run / "checkpoint", device=device)
+    try:
+        predicted = model.predict(frame)
+        if predicted["id"].tolist() != frame["id"].tolist():
+            raise ValueError(
+                f"{run.name} predictions do not match development IDs/order"
+            )
+        return predicted
+    finally:
+        del model
+        _release_memory()
 
 
 def _metrics_from_predictions(frame, predicted):
@@ -442,11 +416,39 @@ def _combine_separate_predictions(presence_pred, intensity_pred):
     return combined
 
 
-def _read_saved_test_predictions(run: Path) -> pd.DataFrame:
-    path = run / "test_predictions.csv"
-    if not path.is_file():
-        raise FileNotFoundError(f"Missing test predictions: {path}")
-    return pd.read_csv(path)
+def _compare_saved_joint_tests(runs, fingerprint):
+    """Combine the saved one-shot scores only when they use the same test data."""
+    if not all((run / name).is_file() for run in runs for name in TEST_ARTIFACTS):
+        return None
+
+    scores = []
+    for run, objective in zip(runs, ("joint", "presence", "intensity"), strict=True):
+        report = json.loads((run / "test_report.json").read_text(encoding="utf-8"))
+        if (
+            not fingerprint
+            or report.get("data_fingerprint") != fingerprint
+            or report.get("split") != "test"
+            or report.get("objective") != objective
+        ):
+            raise ValueError(
+                f"{run.name} test report does not match prepared joint test data"
+            )
+        scores.append(report["metrics"])
+    joint_metrics, presence_metrics, intensity_metrics = scores
+    separate = {
+        "macro_f1": presence_metrics["macro_f1"],
+        "pearson": intensity_metrics["pearson"],
+    }
+    separate["joint_score"] = joint_score(separate["macro_f1"], separate["pearson"])
+    return {
+        "source": "existing_test_artifacts",
+        "data_fingerprint": fingerprint,
+        "joint": {metric: joint_metrics[metric] for metric in separate},
+        "separate": separate,
+        "delta_joint_minus_separate": {
+            metric: joint_metrics[metric] - value for metric, value in separate.items()
+        },
+    }
 
 
 def compare_joint_separate(options: JointCompareOptions) -> Path:
@@ -456,7 +458,7 @@ def compare_joint_separate(options: JointCompareOptions) -> Path:
     runs already have them (no new test scoring).
     """
     root = Path(options.project_root).resolve()
-    device = _resolve_device(options.device)
+    device = resolve_device(options.device)
     joint_run = _resolve_run(options.joint_run, project_root=root)
     presence_run = _resolve_run(options.presence_run, project_root=root)
     intensity_run = _resolve_run(options.intensity_run, project_root=root)
@@ -487,6 +489,10 @@ def compare_joint_separate(options: JointCompareOptions) -> Path:
             raise ValueError(
                 f"{label} run development fingerprint does not match prepared joint data"
             )
+    test_comparison = _compare_saved_joint_tests(
+        (joint_run, presence_run, intensity_run),
+        data.metadata["prepared_fingerprints"]["test"],
+    )
 
     run_id = _require_run_id(options.run_id, prefix="joint-compare")
     out = root / "output/runs" / run_id
@@ -494,36 +500,14 @@ def compare_joint_separate(options: JointCompareOptions) -> Path:
         raise FileExistsError(f"Run directory already exists: {out}")
     out.mkdir(parents=True, exist_ok=False)
 
-    models = {}
-    try:
-        models["joint"] = JointModernBert.load(joint_run / "checkpoint", device=device)
-        models["presence"] = JointModernBert.load(
-            presence_run / "checkpoint", device=device
-        )
-        models["intensity"] = JointModernBert.load(
-            intensity_run / "checkpoint", device=device
-        )
-        joint_pred, _ = _score_frame(models["joint"], data.dev)
-        presence_pred, _ = _score_frame(models["presence"], data.dev)
-        intensity_pred, _ = _score_frame(models["intensity"], data.dev)
-        separate_pred = _combine_separate_predictions(presence_pred, intensity_pred)
-        joint_metrics, _, _ = _metrics_from_predictions(data.dev, joint_pred)
-        separate_metrics, _, _ = _metrics_from_predictions(data.dev, separate_pred)
-        presence_only = multilabel_diagnostics(
-            presence_targets(data.dev, ENGLISH_LABELS),
-            presence_pred[[f"{name}_present" for name in ENGLISH_LABELS]].to_numpy(),
-            ENGLISH_LABELS,
-        )["metrics"]
-        intensity_only = intensity_diagnostics(
-            intensity_targets(data.dev, ENGLISH_LABELS),
-            intensity_pred[
-                [f"{name}_intensity" for name in ENGLISH_LABELS]
-            ].to_numpy(),
-            ENGLISH_LABELS,
-        )["metrics"]
-    finally:
-        models.clear()
-        _release_memory()
+    joint_pred = _predict_development(joint_run, data.dev, device=device)
+    presence_pred = _predict_development(presence_run, data.dev, device=device)
+    intensity_pred = _predict_development(intensity_run, data.dev, device=device)
+    separate_pred = _combine_separate_predictions(presence_pred, intensity_pred)
+    joint_metrics, _, _ = _metrics_from_predictions(data.dev, joint_pred)
+    separate_metrics, presence_report, intensity_report = _metrics_from_predictions(
+        data.dev, separate_pred
+    )
 
     comparison = {
         "schema_version": 1,
@@ -546,8 +530,8 @@ def compare_joint_separate(options: JointCompareOptions) -> Path:
                 "joint_score": separate_metrics["joint_score"],
                 "macro_f1": separate_metrics["macro_f1"],
                 "pearson": separate_metrics["pearson"],
-                "presence_macro_f1": presence_only["macro_f1"],
-                "intensity_pearson": intensity_only["pearson"],
+                "presence_macro_f1": presence_report["metrics"]["macro_f1"],
+                "intensity_pearson": intensity_report["metrics"]["pearson"],
             },
             "delta_joint_minus_separate": {
                 "joint_score": joint_metrics["joint_score"]
@@ -559,39 +543,8 @@ def compare_joint_separate(options: JointCompareOptions) -> Path:
         "data_fingerprint": data.metadata.get("prepared_fingerprints", {}).get("dev"),
     }
 
-    test_paths = [
-        run / "test_metrics.json"
-        for run in (joint_run, presence_run, intensity_run)
-    ]
-    if all(path.is_file() for path in test_paths):
-        joint_test = json.loads(test_paths[0].read_text(encoding="utf-8"))
-        presence_test_pred = _read_saved_test_predictions(presence_run)
-        intensity_test_pred = _read_saved_test_predictions(intensity_run)
-        separate_test_pred = _combine_separate_predictions(
-            presence_test_pred, intensity_test_pred
-        )
-        separate_test_metrics, _, _ = _metrics_from_predictions(
-            data.test, separate_test_pred
-        )
-        comparison["test"] = {
-            "source": "existing_test_artifacts",
-            "joint": {
-                "joint_score": joint_test["joint_score"],
-                "macro_f1": joint_test["macro_f1"],
-                "pearson": joint_test["pearson"],
-            },
-            "separate": {
-                "joint_score": separate_test_metrics["joint_score"],
-                "macro_f1": separate_test_metrics["macro_f1"],
-                "pearson": separate_test_metrics["pearson"],
-            },
-            "delta_joint_minus_separate": {
-                "joint_score": joint_test["joint_score"]
-                - separate_test_metrics["joint_score"],
-                "macro_f1": joint_test["macro_f1"] - separate_test_metrics["macro_f1"],
-                "pearson": joint_test["pearson"] - separate_test_metrics["pearson"],
-            },
-        }
+    if test_comparison is not None:
+        comparison["test"] = test_comparison
 
     (out / "comparison.json").write_text(
         json.dumps(comparison, indent=2, allow_nan=False) + "\n", encoding="utf-8"
