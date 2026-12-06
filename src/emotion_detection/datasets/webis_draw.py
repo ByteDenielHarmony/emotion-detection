@@ -36,6 +36,7 @@ class DrawPlan:
     seed: int
     max_per_subreddit: int
     groups: tuple[DrawGroup, ...]
+    excluded_subreddits: tuple[str, ...]
 
 
 def _integer(value: object, field: str, *, minimum: int = 0) -> int:
@@ -44,22 +45,27 @@ def _integer(value: object, field: str, *, minimum: int = 0) -> int:
     return value
 
 
-def _subreddit_group(emotion: str, table: object) -> DrawGroup:
-    if emotion not in ENGLISH_LABELS:
-        raise ValueError(f'Unknown emotion group: {emotion}')
-    if not isinstance(table, dict) or set(table) != {'count', 'subreddits'}:
-        raise ValueError(f'groups.{emotion} must specify count and subreddits')
-    names = table['subreddits']
+def _subreddit_names(names: object, field: str) -> tuple[str, ...]:
     if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
-        raise TypeError(f'groups.{emotion}.subreddits must be a list of subreddit names')
+        raise TypeError(f'{field} must be a list of subreddit names')
     subreddits = tuple(name.strip().lower() for name in names)
     if len(set(subreddits)) != len(subreddits) or any(
         re.fullmatch(r'[a-z0-9_]+', name) is None for name in subreddits
     ):
-        raise ValueError(f'groups.{emotion}.subreddits must contain distinct bare names')
+        raise ValueError(f'{field} must contain distinct bare subreddit names')
+    return subreddits
+
+
+def _subreddit_group(emotion: str, table: object, excluded: set[str]) -> DrawGroup:
+    if emotion not in ENGLISH_LABELS:
+        raise ValueError(f'Unknown emotion group: {emotion}')
+    if not isinstance(table, dict) or set(table) != {'count', 'subreddits'}:
+        raise ValueError(f'groups.{emotion} must specify count and subreddits')
+    names = _subreddit_names(table['subreddits'], f'groups.{emotion}.subreddits')
+    subreddits = tuple(name for name in names if name not in excluded)
     count = _integer(table['count'], f'groups.{emotion}.count')
     if count and not subreddits:
-        raise ValueError(f'groups.{emotion} has a positive count but no subreddits')
+        raise ValueError(f'No eligible subreddits for groups.{emotion}')
     return DrawGroup(emotion, subreddits, count)
 
 
@@ -67,16 +73,22 @@ def load_draw_plan(config: Path) -> DrawPlan:
     """Read the round quotas and subreddit pools from a TOML file."""
     with config.open('rb') as stream:
         data = tomllib.load(stream)
-    unknown = set(data) - {'seed', 'max_per_subreddit', 'broad_count', 'groups'}
+    fields = {'seed', 'max_per_subreddit', 'broad_count', 'groups', 'exclude_subreddits'}
+    unknown = set(data) - fields
     if unknown:
         raise ValueError(f'Unknown draw config fields: {", ".join(sorted(unknown))}')
     seed = _integer(data.get('seed'), 'seed')
     cap = _integer(data.get('max_per_subreddit'), 'max_per_subreddit', minimum=1)
     broad = _integer(data.get('broad_count'), 'broad_count')
+    excluded = _subreddit_names(data.get('exclude_subreddits', []), 'exclude_subreddits')
+    excluded_set = set(excluded)
     tables = data.get('groups', {})
     if not isinstance(tables, dict):
         raise TypeError('groups must be a table keyed by emotion')
-    targeted = [_subreddit_group(emotion, table) for emotion, table in tables.items()]
+    targeted = [
+        _subreddit_group(emotion, table, excluded_set)
+        for emotion, table in tables.items()
+    ]
     for group in targeted:
         if group.count > cap * len(group.subreddits):
             raise ValueError(
@@ -87,7 +99,7 @@ def load_draw_plan(config: Path) -> DrawPlan:
     )
     if not groups:
         raise ValueError('The draw needs at least one positive quota')
-    return DrawPlan(seed, cap, groups)
+    return DrawPlan(seed, cap, groups, excluded)
 
 
 def _pilot_ids(path: Path) -> set[str]:
@@ -134,7 +146,12 @@ def draw_batch(project_root: Path, config: Path, output: Path) -> Path:
             scratch = Path(temp)
             with closing(sqlite3.connect(scratch / 'pool.sqlite3')) as pool, pool:
                 counts = index_archive(
-                    pool, archive, track_a_keys, rng, drawn_rows=excluded_rows
+                    pool,
+                    archive,
+                    track_a_keys,
+                    rng,
+                    drawn_rows=excluded_rows,
+                    excluded_subreddits=plan.excluded_subreddits,
                 )
                 chosen = select_summaries(
                     pool, rng, plan.groups, max_per_subreddit=plan.max_per_subreddit
@@ -150,6 +167,7 @@ def draw_batch(project_root: Path, config: Path, output: Path) -> Path:
                 'track_a_source_sha256': track_a_hashes,
                 'seed': plan.seed,
                 'max_per_subreddit': plan.max_per_subreddit,
+                'excluded_subreddits': plan.excluded_subreddits,
                 'summary_word_range': [MIN_WORDS, MAX_WORDS],
                 'groups_in_draw_order': [
                     {

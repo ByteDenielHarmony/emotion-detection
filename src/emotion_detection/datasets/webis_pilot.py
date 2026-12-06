@@ -187,8 +187,9 @@ def index_archive(
     rng: Random,
     *,
     drawn_rows: frozenset[int] = frozenset(),
+    excluded_subreddits: tuple[str, ...] = (),
 ) -> Counter[str]:
-    """Index the archive without showing text; exclude previously drawn summaries."""
+    """Index eligible archive rows without showing their text."""
     # Keep only candidate fields on disk; the original JSONL is never extracted.
     pool.execute("""
         CREATE TABLE candidates (
@@ -214,7 +215,14 @@ def index_archive(
             'DELETE FROM candidates WHERE text_key = ?', ((key,) for key in drawn_keys)
         )
         counts['previously_drawn_removed'] = pool.total_changes - unique_count
-    counts['unique_eligible'] = unique_count - counts['previously_drawn_removed']
+    if excluded_subreddits:
+        placeholders = ', '.join('?' for _ in excluded_subreddits)
+        query = f'DELETE FROM candidates WHERE subreddit IN ({placeholders})'
+        with closing(pool.execute(query, excluded_subreddits)) as removed:
+            counts['excluded_subreddit_rows'] = removed.rowcount
+    counts['unique_eligible'] = unique_count - (
+        counts['previously_drawn_removed'] + counts['excluded_subreddit_rows']
+    )
     pool.execute('CREATE INDEX by_rank ON candidates (rank, archive_row)')
     pool.execute('CREATE INDEX by_subreddit ON candidates (subreddit, rank, archive_row)')
     return counts

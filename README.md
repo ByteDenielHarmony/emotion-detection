@@ -161,9 +161,8 @@ sampling groups and source IDs for the coordinator.
 
 The first enrichment round is frozen in
 [`webis-round-01.csv`](data/processed/webis-tldr-17/round-01/webis-round-01.csv).
-For the next round, copy `configs/webis/round-01.toml` to
-`configs/webis/round-02.toml`, set the new seed and quotas, and use the same
-verified Webis and SemEval files:
+Use [the Round 2 config](configs/webis/round-02.toml) with the same verified
+Webis and SemEval files:
 
 ```bash
 uv run --locked python -m emotion_detection.datasets.webis_draw \
@@ -172,8 +171,9 @@ uv run --locked python -m emotion_detection.datasets.webis_draw \
 
 Use a new TOML file and output directory name for each round. The file sets the
 seed, the cap per subreddit for the whole batch, the broad quota, and each
-emotion group's subreddit names and quota. Groups are drawn in file order,
-then the broad sample. If a quota cannot be met, no batch is published.
+emotion group's subreddit names and quota. `exclude_subreddits` applies to
+all pools, including the broad draw. Groups are drawn in file order, then
+the broad sample. If a quota cannot be met, no batch is published.
 
 The sampler uses a single ID log at
 `data/processed/webis-tldr-17/drawn-ids.sqlite3`. It excludes the frozen pilot

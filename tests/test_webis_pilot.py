@@ -197,3 +197,33 @@ def test_history_excludes_a_summary_even_if_it_logged_a_later_duplicate(
         kept = {row for (row,) in pool.execute('SELECT archive_row FROM candidates')}
     assert counts['previously_drawn_removed'] == 1
     assert 1 not in kept and duplicate_row not in kept
+
+
+def test_round_excludes_subreddits_from_targeted_and_broad_draws(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _raw_inputs(tmp_path, monkeypatch)
+    pilot = tmp_path / webis_draw.PILOT_PATH
+    pilot.parent.mkdir(parents=True)
+    pilot.write_text(
+        'id,text\nwebis-tldr-17-9,This is synthetic summary number 0 from vent.\n',
+        encoding='utf-8',
+    )
+    config = tmp_path / 'round.toml'
+    config.write_text(
+        'seed = 42\nbroad_count = 156\nmax_per_subreddit = 8\n'
+        'exclude_subreddits = ["Rant", "community0"]\n'
+        '[groups.anger]\ncount = 3\nsubreddits = ["rant", "vent"]\n',
+        encoding='utf-8',
+    )
+
+    output = tmp_path / 'round'
+    batch_csv = webis_draw.draw_batch(tmp_path, config, output)
+    assert len(_csv_ids(batch_csv)) == 159
+    record = json.loads((output / 'selection.json').read_text(encoding='utf-8'))
+    assert record['excluded_subreddits'] == ['rant', 'community0']
+    assert record['counts']['excluded_subreddit_rows'] == 16
+    assert record['groups_in_draw_order'][0]['subreddits'] == ['vent']
+    assert {item['subreddit'] for item in record['selected']}.isdisjoint(
+        {'rant', 'community0'}
+    )
