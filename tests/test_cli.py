@@ -15,6 +15,7 @@ import pytest
 
 from emotion_detection.cli import main
 from emotion_detection.datasets import available_reference_languages, reference
+from emotion_detection.datasets.acquisition import AcquisitionError
 from emotion_detection.datasets.reference_types import ReferencePreparationError
 from emotion_detection.datasets.sources import ENGLISH_LABELS, get_reference_sources
 
@@ -523,6 +524,19 @@ def test_joint_rejects_reference_only_flags(tmp_path, capsys):
     )
     assert "reference-only" in capsys.readouterr().err
     assert not list(tmp_path.iterdir())
+
+
+def test_goemotions_acquisition_error_returns_normal_cli_error(monkeypatch, capsys):
+    def fail_acquisition(**kwargs):
+        raise AcquisitionError("GoEmotions inputs are not ready")
+
+    monkeypatch.setattr(
+        "emotion_detection.datasets.prepare_goemotions_enrichment", fail_acquisition
+    )
+    assert main(["data", "prepare", "--dataset", "goemotions", "--non-interactive"]) == 2
+    error = capsys.readouterr().err
+    assert "GoEmotions inputs are not ready" in error
+    assert "Traceback" not in error
 
 
 def test_cli_preserves_preparation_errors_and_interrupts(monkeypatch, capsys):

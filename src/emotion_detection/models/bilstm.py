@@ -30,7 +30,11 @@ from emotion_detection.models.english import (
 )
 from emotion_detection.reference_baselines.data import validate_partition_separation
 from emotion_detection.reference_baselines.tasks import BinaryEmotionTask
-from emotion_detection.reference_baselines.transformer import resolve_device
+from emotion_detection.reference_baselines.training import whole_epoch_count
+from emotion_detection.reference_baselines.transformer import (
+    load_tensor_checkpoint,
+    resolve_device,
+)
 
 MODEL_KEY = "bilstm"
 PAD_TOKEN = "<pad>"
@@ -228,11 +232,7 @@ class BiLstmTrackA:
             raise TypeError("Expected already-loaded pandas DataFrames")
         if monitor not in {"macro_f1", "loss"}:
             raise ValueError("monitor must be 'macro_f1' or 'loss' for Track A")
-        if not math.isfinite(epochs) or epochs <= 0:
-            raise ValueError("epochs must be positive and finite")
-        epoch_count = math.floor(epochs)
-        if epoch_count < 1:
-            raise ValueError("epochs must be at least 1")
+        epoch_count = whole_epoch_count(epochs)
         if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
             raise ValueError("run_id must be a simple name, not a path")
 
@@ -456,7 +456,7 @@ class BiLstmTrackA:
 
     def _evaluate_loader(self, loader, *, device, labels):
         self.model.eval()
-        losses = []
+        loss_sum = 0.0
         logits_batches = []
         weights = self.positive_class_weights.to(device)
         with torch.inference_mode():
@@ -465,15 +465,15 @@ class BiLstmTrackA:
                 lengths = lengths.to(device)
                 batch_labels = batch_labels.to(device)
                 logits = self.model(token_ids, lengths)
-                losses.append(
-                    float(self.task.loss(logits, batch_labels, weights).item())
+                loss_sum += self.task.loss(logits, batch_labels, weights).item() * len(
+                    batch_labels
                 )
                 logits_batches.append(logits.cpu())
         logits = torch.cat(logits_batches, dim=0)
         predictions = self.task.decode(
             logits.numpy(), len(self.label_names), self.threshold
         )
-        return np.asarray(labels), predictions, float(np.mean(losses))
+        return np.asarray(labels), predictions, loss_sum / len(labels)
 
     def _write_weights(self, path):
         torch.save(
@@ -489,7 +489,7 @@ class BiLstmTrackA:
         )
 
     def _load_weights(self, path, *, device):
-        payload = torch.load(path, map_location=device, weights_only=False)
+        payload = load_tensor_checkpoint(path)
         self.vocabulary = payload["vocabulary"]
         architecture = payload["architecture"]
         self.model = BiLstmEncoder(

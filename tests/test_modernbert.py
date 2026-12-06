@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 from tokenizers import Tokenizer
@@ -33,6 +34,7 @@ from emotion_detection.models.modernbert import (
     ModernBertTrackA,
     ensure_modernbert_registered,
 )
+from emotion_detection.reference_baselines.tasks import BinaryEmotionTask
 
 
 def tiny_modernbert_checkpoint(path: Path, *, num_labels=5):
@@ -134,7 +136,14 @@ def test_fit_selects_best_development_epoch_and_predicts(
     tmp_path, tiny_checkpoint, monkeypatch
 ):
     data = english_frames()
-    monkeypatch.setattr(ModernBertTrackA, "early_stopping_patience", 5)
+    monkeypatch.setattr(ModernBertTrackA, "early_stopping_patience", 6)
+    # First three epochs tie for best; two later saves must retain epoch three.
+    decoded_value = iter((1, 1, 1, 0, 0, 1))
+
+    def decode(self, logits, num_labels, threshold):
+        return np.full((len(logits), num_labels), next(decoded_value))
+
+    monkeypatch.setattr(BinaryEmotionTask, "decode", decode)
     model = ModernBertTrackA(
         model_name=str(tiny_checkpoint),
         revision=None,
@@ -150,16 +159,21 @@ def test_fit_selects_best_development_epoch_and_predicts(
         output_dir=tmp_path / "output/runs",
         run_id="modernbert-a",
         seed=0,
-        epochs=2,
+        epochs=5,
         monitor="macro_f1",
         data_metadata=data.metadata,
     )
     run = tmp_path / "output/runs/modernbert-a"
     history = (run / "epoch_history.jsonl").read_text(encoding="utf-8").splitlines()
-    assert len(history) == 2
+    assert len(history) == 5
     selected = json.loads((run / "validation_report.json").read_text(encoding="utf-8"))
     assert selected["split"] == "dev"
     assert selected["monitor"] == "macro_f1"
+    assert selected["epoch"] == 3
+    training = run / "training"
+    checkpoints = list(training.glob("checkpoint-*"))
+    assert len(checkpoints) == 2
+    assert all((checkpoint / "optimizer.pt").is_file() for checkpoint in checkpoints)
     assert (run / "checkpoint" / "config.json").is_file()
     assert (run / "checkpoint" / "metadata.json").is_file()
     predicted = model.predict(data.test)
@@ -170,6 +184,7 @@ def test_fit_selects_best_development_epoch_and_predicts(
     metadata = json.loads((run / "metadata.json").read_text(encoding="utf-8"))
     assert metadata["model"] == "modernbert"
     assert metadata["training"]["monitor"] == "macro_f1"
+    assert Path(metadata["training"]["best_checkpoint"]).is_dir()
     assert metadata["capacity_note"]
 
 
@@ -286,12 +301,19 @@ def test_evaluate_english_scores_skip_test_run_once(
             skip_test=True,
         )
     )
+    for metadata_path in (run / "metadata.json", run / "checkpoint/metadata.json"):
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        metadata["training"]["mixed_precision"] = "bf16"
+        metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
     report = evaluate_english_run(run, project_root=tmp_path, device="cpu")
     assert "macro_f1" in report["metrics"]
+    assert report["training_precision"] == "bf16"
+    assert report["inference_precision"] == "fp32"
     assert (run / "test_metrics.json").is_file()
     assert (run / "test_report.json").is_file()
     assert (run / "test_predictions.csv").is_file()
     metadata = json.loads((run / "metadata.json").read_text(encoding="utf-8"))
     assert metadata["resources"]["test_seconds"] is not None
+    assert metadata["resources"]["inference_precision"] == "fp32"
     with pytest.raises(FileExistsError, match="already exist"):
         evaluate_english_run(run, project_root=tmp_path, device="cpu")

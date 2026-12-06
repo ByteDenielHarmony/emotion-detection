@@ -58,3 +58,18 @@ def create_english_model(name, options, dataset):
     """Construct a model. The factory must not load weights until fit."""
     require_english_model(name)
     return _FACTORIES[name](options, dataset)
+
+
+def load_english_checkpoint(model_name, checkpoint_dir, *, device):
+    """Load a built-in English experiment model from its local export."""
+    if model_name == "modernbert":
+        from emotion_detection.models.modernbert import ModernBertTrackA
+
+        return ModernBertTrackA.load(checkpoint_dir, device=device)
+    if model_name == "bilstm":
+        from emotion_detection.models.bilstm import BiLstmTrackA
+
+        return BiLstmTrackA.load(checkpoint_dir, device=device)
+    raise ValueError(
+        f"No checkpoint loader is registered for English model {model_name!r}"
+    )

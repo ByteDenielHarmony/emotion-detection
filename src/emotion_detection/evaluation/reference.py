@@ -4,25 +4,22 @@ Receives data in memory; dataset acquisition and loading are deliberately absent
 Test outcomes never update thresholds, model weights, or checkpoint selection.
 """
 
-import hashlib
 import json
-from contextlib import nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from pathlib import Path
 
 import numpy as np
 import torch
 
+from emotion_detection._file_lock import exclusive_file_lock
+from emotion_detection.datasets.reference_types import (
+    prepared_fingerprint as test_frame_fingerprint,
+)
 from emotion_detection.evaluation.reporting import format_classification_report
 from emotion_detection.reference_baselines.tasks import task_for_track
 from emotion_detection.reference_baselines.transformer import resolve_precision
 
 TEST_ARTIFACTS = ("test_metrics.json", "test_report.json", "test_predictions.csv")
-
-
-def test_frame_fingerprint(frame) -> str:
-    """Hash canonical values, column order, and row order for one frame."""
-    payload = frame.to_json(orient="split", index=False, force_ascii=False)
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def require_matching_test_fingerprint(frame, expected) -> str:
@@ -35,33 +32,77 @@ def require_matching_test_fingerprint(frame, expected) -> str:
     return fingerprint
 
 
-def write_heldout_artifacts(run_dir, report, predictions):
-    """Write the three final test files once. Existing files are an error."""
-    run = Path(run_dir)
-    artifacts = [run / name for name in TEST_ARTIFACTS]
-    if any(path.exists() for path in artifacts):
+def require_unscored_run(run: Path) -> None:
+    if any((run / name).exists() for name in TEST_ARTIFACTS):
         raise FileExistsError(
             "Final test artifacts already exist; refusing to overwrite or rescore"
         )
+
+
+@contextmanager
+def reserve_heldout_evaluation(run: Path):
+    """Reserve a run from before test inference through publication."""
+    require_unscored_run(run)
+    with ExitStack() as stack:
+        try:
+            stack.enter_context(exclusive_file_lock(run / ".test-evaluation.lock"))
+        except BlockingIOError as error:
+            raise FileExistsError(
+                "Final test evaluation is already in progress"
+            ) from error
+        require_unscored_run(run)
+        yield
+
+
+def write_heldout_artifacts(
+    run_dir, report, predictions, *, extra_predictions=None, print_report=True
+):
+    """Publish the three test files exclusively, rolling back a failed write."""
+    run = Path(run_dir)
+    require_unscored_run(run)
     metrics_json = json.dumps(report["metrics"], indent=2, allow_nan=False) + "\n"
     report_json = json.dumps(report, indent=2, allow_nan=False) + "\n"
-    with artifacts[0].open("x", encoding="utf-8") as stream:
-        stream.write(metrics_json)
-    with artifacts[1].open("x", encoding="utf-8") as stream:
-        stream.write(report_json)
-    predictions.to_csv(artifacts[2], index=False, mode="x", lineterminator="\n")
-    print(
-        format_classification_report(
-            report, heading="Held-out test metrics - selected checkpoint"
-        ),
-        flush=True,
-    )
+    created = []
+    complete = False
+    try:
+        for name, payload in zip(
+            TEST_ARTIFACTS[:2], (metrics_json, report_json), strict=True
+        ):
+            path = run / name
+            with path.open("x", encoding="utf-8") as stream:
+                created.append(path)
+                stream.write(payload)
+        tables = {TEST_ARTIFACTS[2]: predictions, **(extra_predictions or {})}
+        for name, table in tables.items():
+            path = run / name
+            with path.open("x", encoding="utf-8", newline="") as stream:
+                created.append(path)
+                table.to_csv(stream, index=False, lineterminator="\n")
+        complete = True
+    finally:
+        if not complete:
+            for path in reversed(created):
+                path.unlink(missing_ok=True)
+    if print_report:
+        print(
+            format_classification_report(
+                report, heading="Held-out test metrics - selected checkpoint"
+            ),
+            flush=True,
+        )
     return report
 
 
 def evaluate_reference_test(classifier, test_data, *, batch_size=2):
     """Evaluate the selected model once and save separate, non-overwriting files."""
     run = Path(classifier.run_dir)
+    with reserve_heldout_evaluation(run):
+        return _evaluate_reference_test(
+            classifier, test_data, run, batch_size=batch_size
+        )
+
+
+def _evaluate_reference_test(classifier, test_data, run, *, batch_size):
     checkpoint = run / "checkpoint"
     if not (checkpoint / "config.json").is_file() or not any(
         (checkpoint / name).is_file()
@@ -78,10 +119,6 @@ def evaluate_reference_test(classifier, test_data, *, batch_size=2):
     ):
         raise ValueError(
             "Use the saved checkpoint's label order and threshold for testing"
-        )
-    if any((run / name).exists() for name in TEST_ARTIFACTS):
-        raise FileExistsError(
-            "Final test artifacts already exist; refusing to overwrite or rescore"
         )
     task.validate(test_data, names)
     expected = saved["data"]["provenance"].get("prepared_fingerprints", {}).get("test")

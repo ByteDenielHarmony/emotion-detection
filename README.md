@@ -335,7 +335,8 @@ preparation and before any weights are loaded. English Track A experiment models
 currently include `modernbert` (`answerdotai/ModernBERT-base`) and `bilstm`
 (train-only vocabulary, bidirectional LSTM with attention pooling). Both reuse
 the Track A multilabel objective and development macro-F1 selection. Prefer
-`--track a`; Track B is rejected before data load for these models.
+`--track a`; Track B is rejected before data load for these models. BiLSTM
+requires whole training epochs.
 
 ```bash
 uv run --locked emotion train english --model modernbert --track a --epochs 10 --device cuda --skip-test
@@ -369,8 +370,9 @@ peak GPU memory when CUDA is available.
 ### English Track A probability ensemble
 
 Average aligned per-emotion sigmoid probabilities from exported checkpoints.
-Thresholds are chosen on the development split only. BiLSTM is kept only when
-the three-model development macro-F1 strictly beats RoBERTa+ModernBERT.
+Thresholds are chosen on the development split only. The baseline uses
+ModernBERT and, when supplied, XLM-RoBERTa. BiLSTM is kept only if adding it
+strictly improves development macro-F1.
 
 ```bash
 # ModernBERT ± BiLSTM (no RoBERTa checkpoint required)
@@ -389,9 +391,12 @@ uv run --locked emotion ensemble english \
   --run-id ensemble-a-dev
 ```
 
-BiLSTM is kept only when the with-BiLSTM development macro-F1 strictly improves
-on the without-BiLSTM baseline. Cached `{member}_dev.csv` tables can be supplied
-via `--probabilities-dir`.
+To reuse development probabilities, pass a previous run's `probabilities/`
+directory via `--probabilities-dir`. Keep each `{member}_dev.csv` with its
+matching `{member}_dev.json` sidecar and the checkpoint used to generate it.
+CSV-only caches or missing checkpoints can be used for development comparisons.
+If a selected member is unverified, rerun ensemble selection from the exported
+checkpoints before held-out evaluation.
 
 This writes development probabilities, predictions, threshold comparison,
 and an anger error-overlap report. It does not score the held-out test set.
@@ -426,6 +431,7 @@ presence head and a 4-way intensity head. `--objective presence` or
 `intensity` trains a single head on the same frames for a fair separate-model
 baseline. Presence and intensity labels are never forced to agree. Default
 development monitors are `joint_score`, `macro_f1`, and `pearson` respectively.
+Training uses whole epochs.
 This path is separate from official reference Tracks A/B/C and from
 `train english`.
 
@@ -446,8 +452,9 @@ uv run --locked emotion evaluate joint \
   --device auto
 ```
 
-Compare joint vs separate models on the same development frames (and include
-existing test artifacts when all three runs already have them):
+Compare joint vs separate models on the same development frames. When all three
+runs have test artifacts, the comparison also includes their saved scores after
+checking that they used the same held-out data:
 
 ```bash
 uv run --locked emotion report joint \

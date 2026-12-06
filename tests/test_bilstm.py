@@ -88,9 +88,12 @@ def test_fit_selects_best_development_epoch_and_predicts(tmp_path):
     data = english_frames()
     model = BiLstmTrackA(device="cpu", seed=0, max_length=32)
     model.early_stopping_patience = 5
+    model.batch_size = 2
+    dev = data.dev.iloc[:5]
+    data.metadata["prepared_fingerprints"]["dev"] = prepared_fingerprint(dev)
     model.fit(
         data.train,
-        data.dev,
+        dev,
         output_dir=tmp_path / "output/runs",
         run_id="bilstm-a",
         seed=0,
@@ -104,6 +107,8 @@ def test_fit_selects_best_development_epoch_and_predicts(tmp_path):
     selected = json.loads((run / "validation_report.json").read_text(encoding="utf-8"))
     assert selected["split"] == "dev"
     assert selected["monitor"] == "macro_f1"
+    model.predict(dev)
+    assert selected["metrics"]["loss"] == pytest.approx(model.evaluation_loss)
     assert (run / "checkpoint" / "model.pt").is_file()
     assert (run / "checkpoint" / "vocabulary.json").is_file()
     predicted = model.predict(data.test)
@@ -166,5 +171,15 @@ def test_bilstm_rejects_track_b_before_data_load(tmp_path, monkeypatch):
                 track="b",
                 device="cpu",
                 run_id="bilstm-b",
+            )
+        )
+
+
+def test_bilstm_rejects_fractional_epochs_before_data_load(tmp_path):
+    ensure_bilstm_registered()
+    with pytest.raises(ValueError, match="positive whole number"):
+        train_english(
+            EnglishTrainingOptions(
+                model="bilstm", track="a", project_root=tmp_path, epochs=1.5
             )
         )

@@ -12,6 +12,7 @@ import math
 import platform
 import re
 from importlib.metadata import version
+from itertools import batched
 from pathlib import Path
 
 import numpy as np
@@ -34,8 +35,11 @@ from emotion_detection.evaluation.metrics import (
 )
 from emotion_detection.evaluation.reporting import format_classification_report
 from emotion_detection.reference_baselines.data import validate_partition_separation
+from emotion_detection.reference_baselines.training import whole_epoch_count
 from emotion_detection.reference_baselines.transformer import (
     MODEL_REVISIONS,
+    load_tensor_checkpoint,
+    load_with_portable_attention,
     resolve_device,
 )
 
@@ -239,7 +243,8 @@ class JointModernBert:
         )
         if tokenizer.pad_token_id is None:
             raise ValueError("The checkpoint tokenizer must define a padding token")
-        encoder = AutoModel.from_pretrained(
+        encoder, _ = load_with_portable_attention(
+            AutoModel.from_pretrained,
             self.model_name,
             revision=None if local else self.revision,
             local_files_only=self.local_files_only or local,
@@ -294,7 +299,7 @@ class JointModernBert:
 
     def _evaluate_loader(self, loader, *, device, presence_y, intensity_y):
         self.model.eval()
-        losses = []
+        loss_sum = 0.0
         presence_batches = []
         intensity_batches = []
         weights = (
@@ -318,7 +323,7 @@ class JointModernBert:
                     batch["intensity"],
                     weights,
                 )
-                losses.append(float(loss.item()))
+                loss_sum += loss.item() * len(batch["input_ids"])
                 presence_hat, intensity_hat = self._decode(
                     presence_logits, intensity_logits
                 )
@@ -327,7 +332,7 @@ class JointModernBert:
                 if intensity_hat is not None:
                     intensity_batches.append(intensity_hat)
 
-        metrics = {"loss": float(np.mean(losses)) if losses else 0.0}
+        metrics = {"loss": loss_sum / max(len(presence_y), 1)}
         presence_report = None
         intensity_report = None
         presence_pred = None
@@ -455,9 +460,7 @@ class JointModernBert:
                 f"monitor {monitor!r} is incompatible with objective "
                 f"{self.objective!r}; allowed: {sorted(allowed)}"
             )
-        if not math.isfinite(epochs) or epochs <= 0:
-            raise ValueError("epochs must be positive and finite")
-        epoch_count = int(epochs)
+        epoch_count = whole_epoch_count(epochs)
         if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
             raise ValueError("run_id must be a simple name, not a path")
         validate_joint_frame(train_data)
@@ -541,6 +544,7 @@ class JointModernBert:
             "model_revision": None
             if Path(self.model_name).is_dir()
             else self.revision,
+            "attn_implementation": self.model.encoder.config._attn_implementation,
             "label_names": list(self.label_names),
             "threshold": self.threshold,
             "max_length": self.max_length,
@@ -605,30 +609,21 @@ class JointModernBert:
         for epoch in range(1, epoch_count + 1):
             self.model.train()
             optimizer.zero_grad(set_to_none=True)
-            step_in_accum = 0
-            for batch in train_loader:
-                batch = {
-                    key: value.to(device) if torch.is_tensor(value) else value
-                    for key, value in batch.items()
-                }
-                presence_logits, intensity_logits = self.model(
-                    batch["input_ids"], batch["attention_mask"]
-                )
-                loss = self._loss(
-                    presence_logits,
-                    intensity_logits,
-                    batch["presence"],
-                    batch["intensity"],
-                    loss_weights,
-                )
-                (loss / self.gradient_accumulation_steps).backward()
-                step_in_accum += 1
-                if step_in_accum % self.gradient_accumulation_steps == 0:
-                    nn.utils.clip_grad_norm_(self.model.parameters(), self.max_grad_norm)
-                    optimizer.step()
-                    optimizer.zero_grad(set_to_none=True)
-                    global_step += 1
-            if step_in_accum % self.gradient_accumulation_steps != 0:
+            for group in batched(train_loader, self.gradient_accumulation_steps):
+                group_rows = sum(len(batch["input_ids"]) for batch in group)
+                for batch in group:
+                    batch = {key: value.to(device) for key, value in batch.items()}
+                    presence_logits, intensity_logits = self.model(
+                        batch["input_ids"], batch["attention_mask"]
+                    )
+                    loss = self._loss(
+                        presence_logits,
+                        intensity_logits,
+                        batch["presence"],
+                        batch["intensity"],
+                        loss_weights,
+                    )
+                    (loss * (len(batch["input_ids"]) / group_rows)).backward()
                 nn.utils.clip_grad_norm_(self.model.parameters(), self.max_grad_norm)
                 optimizer.step()
                 optimizer.zero_grad(set_to_none=True)
@@ -774,7 +769,7 @@ class JointModernBert:
         )
 
     def _load_weights(self, path: Path, *, device):
-        payload = torch.load(path, map_location=device, weights_only=False)
+        payload = load_tensor_checkpoint(path)
         if self.model is None:
             self.model, self.tokenizer = self._build_encoder()
         self.model.load_state_dict(payload["model"])
@@ -790,17 +785,30 @@ class JointModernBert:
         if not self._fitted or self.model is None or self.tokenizer is None:
             raise RuntimeError("Fit the joint model before saving")
         path = Path(checkpoint_dir)
+        if path.exists() and (not path.is_dir() or any(path.iterdir())):
+            raise FileExistsError(f"Checkpoint directory is not empty: {path}")
         path.mkdir(parents=True, exist_ok=True)
         self.tokenizer.save_pretrained(path / "tokenizer")
-        self.model.encoder.save_pretrained(path / "encoder")
+        encoder_dir = path / "encoder"
+        self.model.encoder.save_pretrained(encoder_dir)
+        (encoder_dir / "metadata.json").write_text(
+            json.dumps(
+                {"track": "joint", "data": {"provenance": {"language": "eng"}}},
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
         self._write_weights(path / "model.pt")
         metadata = {
             "schema_version": 1,
             "experiment": self.experiment,
             "objective": self.objective,
             "model": MODEL_KEY,
+            "language": "eng",
             "model_name": self.model_name,
             "model_revision": self.revision,
+            "attn_implementation": self.model.encoder.config._attn_implementation,
             "label_names": list(self.label_names),
             "threshold": self.threshold,
             "max_length": self.max_length,
@@ -852,7 +860,12 @@ class JointModernBert:
         tokenizer = AutoTokenizer.from_pretrained(
             path / "tokenizer", local_files_only=True
         )
-        encoder = AutoModel.from_pretrained(path / "encoder", local_files_only=True)
+        encoder, _ = load_with_portable_attention(
+            AutoModel.from_pretrained,
+            path / "encoder",
+            local_files_only=True,
+            preferred=metadata.get("attn_implementation"),
+        )
         classifier.tokenizer = tokenizer
         classifier.model = JointModernBertEncoder(
             encoder, len(classifier.label_names), objective=objective

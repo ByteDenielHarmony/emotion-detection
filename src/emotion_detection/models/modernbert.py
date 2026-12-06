@@ -37,6 +37,7 @@ from emotion_detection.reference_baselines.transformer import (
     MODEL_REVISIONS,
     ReferenceTrainer,
     load_sequence_classifier,
+    load_with_portable_attention,
     resolve_device,
     resolve_precision,
 )
@@ -76,26 +77,15 @@ def _load_modernbert(
     seed=42,
     local_files_only=False,
 ):
-    """Prefer SDPA; fall back to eager when FlashAttention is unavailable."""
-    errors = []
-    for attention in ("sdpa", "eager"):
-        try:
-            model, tokenizer, resolved = load_sequence_classifier(
-                model_name,
-                label_names,
-                revision=revision,
-                seed=seed,
-                local_files_only=local_files_only,
-                problem_type="multi_label_classification",
-                attn_implementation=attention,
-            )
-            return model, tokenizer, resolved, attention
-        except (OSError, ValueError, RuntimeError, ImportError) as error:
-            errors.append(f"{attention}: {error}")
-    raise RuntimeError(
-        "Could not initialize ModernBERT with SDPA or eager attention: "
-        + " | ".join(errors)
+    checkpoint, attention = load_with_portable_attention(
+        load_sequence_classifier,
+        model_name,
+        label_names=label_names,
+        revision=revision,
+        seed=seed,
+        local_files_only=local_files_only,
     )
+    return (*checkpoint, attention)
 
 
 class _DevelopmentEpochCallback(TrainerCallback):
@@ -104,14 +94,23 @@ class _DevelopmentEpochCallback(TrainerCallback):
     def __init__(self, log: DevelopmentLog):
         self.log = log
         self.pending = None
-        self.active = True
 
     def capture(self, labels, predictions):
         self.pending = (np.asarray(labels), np.asarray(predictions))
 
     def on_evaluate(self, args, state, control, metrics, **kwargs):
-        del args, control, kwargs
-        if not self.active or not state.is_world_process_zero:
+        del control, kwargs
+        # Match DevelopmentLog's latest-wins tie policy before Trainer rotates
+        # checkpoints. The early-stopping callback still treats ties as flat.
+        score = metrics.get(f"eval_{self.log.monitor}")
+        if score is not None and score == state.best_metric:
+            if hasattr(state, "best_global_step"):
+                state.best_global_step = state.global_step
+            else:
+                state.best_model_checkpoint = str(
+                    Path(args.output_dir) / f"checkpoint-{state.global_step}"
+                )
+        if not state.is_world_process_zero:
             return
         if self.pending is None:
             raise RuntimeError("Development diagnostics require evaluation predictions")
@@ -345,7 +344,7 @@ class ModernBertTrackA:
             gradient_checkpointing_kwargs={"use_reentrant": False},
             eval_strategy="epoch",
             save_strategy="epoch",
-            save_total_limit=None,
+            save_total_limit=2,
             load_best_model_at_end=True,
             metric_for_best_model=monitor,
             greater_is_better=monitor != "loss",
@@ -377,24 +376,12 @@ class ModernBertTrackA:
             callbacks=[early_stopping, reporting],
         )
         trainer.train()
-        reporting.active = False
-        # English runner selection is DevelopmentLog's absolute best epoch. Later
-        # exact ties win there; Trainer may keep an earlier tied checkpoint.
         selected = development.select_best()
         checkpoint_step = int(selected["global_step"])
-        best_dir = run_dir / "training" / f"checkpoint-{checkpoint_step}"
-        if not best_dir.is_dir():
-            raise RuntimeError(
-                f"Selected development checkpoint is missing: {best_dir.name}"
-            )
-        load_kwargs = {}
-        if attention is not None:
-            load_kwargs["attn_implementation"] = attention
-        try:
-            self.model = self.model.__class__.from_pretrained(best_dir, **load_kwargs)
-        except (OSError, ValueError, RuntimeError, TypeError):
-            self.model = self.model.__class__.from_pretrained(best_dir)
-        self.model.to(device)
+        best_dir = trainer.state.best_model_checkpoint
+        if best_dir is None or Path(best_dir).name != f"checkpoint-{checkpoint_step}":
+            raise RuntimeError("Trainer restored a different development checkpoint")
+        self.model = trainer.model
         self.model.eval()
         stopped_early = (
             early_stopping.early_stopping_patience_counter
@@ -461,12 +448,14 @@ class ModernBertTrackA:
         ):
             raise ValueError("Checkpoint metadata is missing positive class weights")
         resolved = resolve_device(device)
-        training_precision = metadata.get("training", {}).get("mixed_precision", "no")
-        inference_precision = (
-            "fp32" if training_precision in {None, "no"} else training_precision
-        )
-        if inference_precision not in {"fp32", "fp16", "bf16"}:
+        training_precision = metadata.get("training", {}).get("mixed_precision") or "no"
+        if training_precision == "fp32":
+            training_precision = "no"
+        if training_precision not in {"no", "fp16", "bf16"}:
             raise ValueError("Unsupported mixed_precision in checkpoint metadata")
+        precision = (
+            resolve_precision(training_precision, resolved) if resolved == "cuda" else "no"
+        )
         classifier = cls(
             label_names=labels,
             model_name=metadata["model_name"],
@@ -474,24 +463,18 @@ class ModernBertTrackA:
             device=resolved,
             seed=metadata.get("seed", 42),
             local_files_only=True,
-            mixed_precision="no" if inference_precision == "fp32" else inference_precision,
+            mixed_precision=precision,
             max_length=metadata["max_length"],
         )
-        attention = metadata.get("attn_implementation")
-        load_kwargs = {"local_files_only": True}
-        if attention is not None:
-            load_kwargs["attn_implementation"] = attention
         classifier.tokenizer = AutoTokenizer.from_pretrained(
             path, local_files_only=True
         )
-        try:
-            classifier.model = AutoModelForSequenceClassification.from_pretrained(
-                path, **load_kwargs
-            )
-        except (OSError, ValueError, RuntimeError, TypeError):
-            classifier.model = AutoModelForSequenceClassification.from_pretrained(
-                path, local_files_only=True
-            )
+        classifier.model, attention = load_with_portable_attention(
+            AutoModelForSequenceClassification.from_pretrained,
+            path,
+            preferred=metadata.get("attn_implementation"),
+            local_files_only=True,
+        )
         expected = dict(enumerate(labels))
         if classifier.model.config.id2label != expected:
             raise ValueError("Saved model and metadata disagree on emotion label order")
@@ -501,7 +484,7 @@ class ModernBertTrackA:
             weights, dtype=torch.float32
         )
         classifier.metadata = metadata
-        classifier.inference_precision = inference_precision
+        classifier.inference_precision = "fp32" if precision == "no" else precision
         classifier._attn_implementation = attention
         classifier.run_dir = path.parent
         classifier._fitted = True
