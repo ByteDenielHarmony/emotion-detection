@@ -90,7 +90,7 @@ def verify_source(path: Path, source: SourceSpec | RawSource) -> None:
 
 
 @contextmanager
-def _lock_partial_download(partial: Path):
+def lock_partial_file(partial: Path):
     lock_path = partial.with_name(f"{partial.name}.lock")
     # Keep the lock file: removing it could let two processes lock different files.
     # Closing the handle releases the OS lock, including after process exit.
@@ -109,7 +109,7 @@ def _lock_partial_download(partial: Path):
             if error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
                 raise
             raise AcquisitionError(
-                f"Another process is downloading to {partial}; rerun when it finishes."
+                f"Another process is writing to {partial}; rerun when it finishes."
             ) from error
         yield
 
@@ -237,7 +237,7 @@ def download_source(
     destination.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(source, RawSource) and source.resume_size is not None:
         partial = destination.with_name(f"{destination.name}.part")
-        with _lock_partial_download(partial):
+        with lock_partial_file(partial):
             if destination.exists() or destination.is_symlink():
                 verify_source(destination, source)
                 return
