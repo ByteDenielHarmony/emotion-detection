@@ -34,6 +34,7 @@ from emotion_detection.reference_baselines.data import (
 )
 from emotion_detection.reference_baselines.tasks import BinaryEmotionTask
 from emotion_detection.reference_baselines.transformer import (
+    DEFAULT_MODERNBERT_NAME,
     MODEL_REVISIONS,
     ReferenceTrainer,
     load_sequence_classifier,
@@ -43,8 +44,7 @@ from emotion_detection.reference_baselines.transformer import (
 )
 
 MODEL_KEY = "modernbert"
-DEFAULT_CHECKPOINT = "answerdotai/ModernBERT-base"
-DEFAULT_REVISION = MODEL_REVISIONS[DEFAULT_CHECKPOINT]
+DEFAULT_CHECKPOINT = DEFAULT_MODERNBERT_NAME
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 
@@ -129,7 +129,7 @@ class _DevelopmentEpochCallback(TrainerCallback):
 
 
 class ModernBertTrackA:
-    """Fine-tune ModernBERT-base for English multilabel emotion presence."""
+    """Fine-tune ModernBERT for English multilabel emotion presence."""
 
     learning_rate = 1e-5
     batch_size = 2
@@ -144,7 +144,7 @@ class ModernBertTrackA:
         *,
         label_names=ENGLISH_LABELS,
         model_name=DEFAULT_CHECKPOINT,
-        revision=DEFAULT_REVISION,
+        revision=None,
         device="auto",
         seed=42,
         local_files_only=False,
@@ -159,7 +159,9 @@ class ModernBertTrackA:
             raise ValueError("max_length must be a positive integer")
         self.label_names = tuple(label_names)
         self.model_name = model_name
-        self.revision = revision
+        self.revision = (
+            revision if revision is not None else MODEL_REVISIONS.get(model_name)
+        )
         self.device = device
         self.seed = seed
         self.local_files_only = local_files_only
@@ -285,9 +287,8 @@ class ModernBertTrackA:
             "seed": seed,
             "parameter_count": int(parameter_count),
             "capacity_note": (
-                "ModernBERT-base is smaller than the Stage 1 xlm-roberta-large "
-                "reference; treat the first comparison as architecture and "
-                "efficiency evidence, not matched capacity"
+                "The ModernBERT checkpoint and Stage 1 XLM-RoBERTa-large differ "
+                "in parameter count and pretraining"
             ),
             "environment": {
                 "python": platform.python_version(),

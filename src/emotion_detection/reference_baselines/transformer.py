@@ -9,16 +9,19 @@ from transformers import (
     AutoConfig,
     AutoModelForSequenceClassification,
     AutoTokenizer,
+    ModernBertConfig,
     Trainer,
     set_seed,
 )
 
 DEFAULT_MODEL_NAME = "FacebookAI/xlm-roberta-large"
+DEFAULT_MODERNBERT_NAME = "answerdotai/ModernBERT-large"
 # Pin known starting points; other checkpoints resolve and record their Hub SHA.
 MODEL_REVISIONS = {
     DEFAULT_MODEL_NAME: "c23d21b0620b635a76227c604d44e43a9f0ee389",
     "FacebookAI/xlm-roberta-base": "e73636d4f797dec63c3081bb6ed5c7b0bb3f2089",
     "answerdotai/ModernBERT-base": "8949b909ec900327062f0ebf497f51aef5e6f0c8",
+    DEFAULT_MODERNBERT_NAME: "45bb4654a4d5aaff24dd11d4781fa46d39bf8c13",
 }
 
 
@@ -96,12 +99,25 @@ def load_sequence_classifier(
     config.id2label = dict(enumerate(label_names))
     config.label2id = {label: index for index, label in enumerate(label_names)}
     config.problem_type = problem_type
+    new_modernbert_head = isinstance(config, ModernBertConfig) and (
+        "ModernBertForSequenceClassification" not in (config.architectures or ())
+    )
+    if new_modernbert_head:
+        # Match RoBERTa's first-token pooling and projection using the native
+        # ModernBERT head, which retains LayerNorm and saves as a standard model.
+        config.classifier_pooling = "cls"
+        config.classifier_activation = "tanh"
+        config.classifier_bias = True
+        config.classifier_dropout = 0.1
     tokenizer = AutoTokenizer.from_pretrained(
         model_name,
         revision=resolved_revision,
         use_fast=True,
         local_files_only=local_files_only,
     )
+    if new_modernbert_head:
+        # The classifier reads position zero, which must not be a padding token.
+        tokenizer.padding_side = "right"
     load_kwargs = {
         "config": config,
         "revision": resolved_revision,

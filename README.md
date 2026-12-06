@@ -332,11 +332,19 @@ new one if those splits change. Omit `--enriched-data` to train on SemEval alone
 splits. `--track all` runs Track A, then Track B. It does not train Track C.
 The model name must already be registered; an unknown name stops before data
 preparation and before any weights are loaded. English Track A experiment models
-currently include `modernbert` (`answerdotai/ModernBERT-base`) and `bilstm`
+currently include `modernbert` (`answerdotai/ModernBERT-large`) and `bilstm`
 (train-only vocabulary, bidirectional LSTM with attention pooling). Both reuse
 the Track A multilabel objective and development macro-F1 selection. Prefer
 `--track a`; Track B is rejected before data load for these models. BiLSTM
 requires whole training epochs.
+
+New ModernBERT classifiers use first-token (`[CLS]`) pooling, a biased dense
+projection with `tanh`, and 0.1 head dropout. The stock ModernBERT classifier
+retains its LayerNorm. The same setup applies when `train reference` starts
+from a pretrained ModernBERT checkpoint, including runs with `--enriched-data`.
+Use `--model-name answerdotai/ModernBERT-large` to select the pinned Large
+checkpoint with `train reference`.
+Existing classifier exports retain their saved pooling and head settings.
 
 ```bash
 uv run --locked emotion train english --model modernbert --track a --epochs 10 --device cuda --skip-test
@@ -425,7 +433,7 @@ to retune the model.
 
 ### Train joint English presence + intensity
 
-`train joint` fine-tunes ModernBERT on the prepared English joint A+B parquet
+`train joint` fine-tunes ModernBERT-large on the prepared English joint A+B parquet
 splits. `--objective joint` (default) shares one encoder across a binary
 presence head and a 4-way intensity head. `--objective presence` or
 `intensity` trains a single head on the same frames for a fair separate-model

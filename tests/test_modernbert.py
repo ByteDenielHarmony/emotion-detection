@@ -6,12 +6,14 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import pytest
+import torch
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from tokenizers.pre_tokenizers import Whitespace
 from tokenizers.processors import TemplateProcessing
 from transformers import (
     ModernBertConfig,
+    ModernBertForMaskedLM,
     ModernBertForSequenceClassification,
     PreTrainedTokenizerFast,
 )
@@ -30,14 +32,16 @@ from emotion_detection.models.english import (
     available_english_models,
     unregister_english_model,
 )
+from emotion_detection.models.joint_modernbert import JointModernBert
 from emotion_detection.models.modernbert import (
     ModernBertTrackA,
     ensure_modernbert_registered,
 )
 from emotion_detection.reference_baselines.tasks import BinaryEmotionTask
+from emotion_detection.reference_baselines.track_a import TrackAClassifier
 
 
-def tiny_modernbert_checkpoint(path: Path, *, num_labels=5):
+def tiny_modernbert_checkpoint(path: Path, *, legacy_classifier=False):
     vocabulary = {
         token: index
         for index, token in enumerate(
@@ -57,6 +61,7 @@ def tiny_modernbert_checkpoint(path: Path, *, num_labels=5):
         cls_token="[CLS]",
         sep_token="[SEP]",
         mask_token="[MASK]",
+        padding_side="left",
         model_max_length=32,
         model_input_names=["input_ids", "attention_mask"],
     )
@@ -70,11 +75,21 @@ def tiny_modernbert_checkpoint(path: Path, *, num_labels=5):
         intermediate_size=64,
         max_position_embeddings=64,
         pad_token_id=0,
-        num_labels=num_labels,
+        cls_token_id=2,
+        sep_token_id=3,
+        num_labels=len(ENGLISH_LABELS),
         problem_type="multi_label_classification",
+        classifier_pooling="mean",
+        classifier_activation="gelu",
+        classifier_bias=False,
         classifier_dropout=0.0,
     )
-    ModernBertForSequenceClassification(config).save_pretrained(path)
+    model_class = (
+        ModernBertForSequenceClassification
+        if legacy_classifier
+        else ModernBertForMaskedLM
+    )
+    model_class(config).save_pretrained(path)
     return path
 
 
@@ -132,6 +147,43 @@ def test_ensure_registered_is_idempotent_and_track_a_only():
     assert supported_english_tracks("modernbert") == ("a",)
 
 
+@pytest.mark.parametrize("model_class", [ModernBertTrackA, JointModernBert])
+def test_modernbert_defaults_to_pinned_large_without_changing_base_pin(model_class):
+    classifier = model_class()
+    assert classifier.model_name == "answerdotai/ModernBERT-large"
+    assert classifier.revision == "45bb4654a4d5aaff24dd11d4781fa46d39bf8c13"
+    base = model_class(model_name="answerdotai/ModernBERT-base")
+    assert base.revision == "8949b909ec900327062f0ebf497f51aef5e6f0c8"
+
+
+def test_reference_track_a_uses_first_token_tanh_head_for_pretrained_modernbert(
+    tiny_checkpoint,
+):
+    classifier = TrackAClassifier(model_name=str(tiny_checkpoint), local_files_only=True)
+    model, tokenizer, _ = classifier._load_checkpoint(ENGLISH_LABELS)
+    assert model.config.classifier_pooling == "cls"
+    assert model.head.dense.bias is not None
+    assert model.drop.p == 0.1
+    batch = tokenizer(["happy", "happy day"], padding=True, return_tensors="pt")
+    assert batch.input_ids[:, 0].tolist() == [tokenizer.cls_token_id] * 2
+    assert batch.attention_mask[0, -1].item() == 0
+    with torch.inference_mode():
+        cls = model.model(**batch).last_hidden_state[:, 0, :]
+        expected = model.classifier(model.head.norm(torch.tanh(model.head.dense(cls))))
+        torch.testing.assert_close(model(**batch).logits, expected)
+
+
+def test_reference_track_a_keeps_head_of_saved_modernbert_classifier(tmp_path):
+    path = tiny_modernbert_checkpoint(tmp_path / "legacy", legacy_classifier=True)
+    classifier = TrackAClassifier(model_name=str(path), local_files_only=True)
+    model, tokenizer, _ = classifier._load_checkpoint(ENGLISH_LABELS)
+    assert model.config.classifier_pooling == "mean"
+    assert model.config.classifier_activation == "gelu"
+    assert model.head.dense.bias is None
+    assert model.drop.p == 0.0
+    assert tokenizer.padding_side == "left"
+
+
 def test_fit_selects_best_development_epoch_and_predicts(
     tmp_path, tiny_checkpoint, monkeypatch
 ):
@@ -186,6 +238,13 @@ def test_fit_selects_best_development_epoch_and_predicts(
     assert metadata["training"]["monitor"] == "macro_f1"
     assert Path(metadata["training"]["best_checkpoint"]).is_dir()
     assert metadata["capacity_note"]
+    restored = ModernBertTrackA.load(run / "checkpoint", device="cpu")
+    assert restored.model.config.classifier_pooling == "cls"
+    assert restored.model.config.classifier_activation == "tanh"
+    assert restored.tokenizer.padding_side == "right"
+    pd.testing.assert_frame_equal(
+        restored.predict_proba(data.test), model.predict_proba(data.test)
+    )
 
 
 def test_train_english_wires_modernbert_with_local_weights(

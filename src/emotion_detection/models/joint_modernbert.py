@@ -37,6 +37,7 @@ from emotion_detection.evaluation.reporting import format_classification_report
 from emotion_detection.reference_baselines.data import validate_partition_separation
 from emotion_detection.reference_baselines.training import whole_epoch_count
 from emotion_detection.reference_baselines.transformer import (
+    DEFAULT_MODERNBERT_NAME,
     MODEL_REVISIONS,
     load_tensor_checkpoint,
     load_with_portable_attention,
@@ -44,8 +45,7 @@ from emotion_detection.reference_baselines.transformer import (
 )
 
 MODEL_KEY = "joint-modernbert"
-DEFAULT_CHECKPOINT = "answerdotai/ModernBERT-base"
-DEFAULT_REVISION = MODEL_REVISIONS[DEFAULT_CHECKPOINT]
+DEFAULT_CHECKPOINT = DEFAULT_MODERNBERT_NAME
 OBJECTIVES = ("joint", "presence", "intensity")
 EXPERIMENT_BY_OBJECTIVE = {
     "joint": "joint-ab",
@@ -201,7 +201,7 @@ class JointModernBert:
         *,
         label_names=ENGLISH_LABELS,
         model_name=DEFAULT_CHECKPOINT,
-        revision=DEFAULT_REVISION,
+        revision=None,
         device="auto",
         seed=42,
         local_files_only=False,
@@ -217,7 +217,9 @@ class JointModernBert:
         self.objective = resolve_objective(objective)
         self.label_names = tuple(label_names)
         self.model_name = model_name
-        self.revision = revision
+        self.revision = (
+            revision if revision is not None else MODEL_REVISIONS.get(model_name)
+        )
         self.device = device
         self.seed = seed
         self.local_files_only = local_files_only
@@ -849,8 +851,9 @@ class JointModernBert:
                 )
         classifier = cls(
             label_names=tuple(metadata["label_names"]),
-            model_name=metadata.get("model_name", DEFAULT_CHECKPOINT),
-            revision=metadata.get("model_revision", DEFAULT_REVISION),
+            # Older exports without a source name predate the change to Large.
+            model_name=metadata.get("model_name", "answerdotai/ModernBERT-base"),
+            revision=metadata.get("model_revision"),
             device=device,
             local_files_only=True,
             max_length=int(metadata.get("max_length", 256)),
