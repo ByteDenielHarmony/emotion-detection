@@ -87,7 +87,8 @@ class SelectedSummary:
         return f'{WEBIS_ID_PREFIX}{self.archive_row}'
 
 
-def _text_key(text: str) -> str:
+def webis_text_key(text: str) -> str:
+    """Normalize text for overlap checks while preserving the original model input."""
     return ' '.join(text.lower().split())
 
 
@@ -101,7 +102,7 @@ def _track_a_overlap_keys(project_root: Path) -> tuple[set[str], dict[str, str]]
                 'Missing raw English Track A files; run emotion data download --dataset semeval'
             )
         verify_source(path, source)
-        keys.update(_text_key(text) for text in read_source(path, source)['text'])
+        keys.update(webis_text_key(text) for text in read_source(path, source)['text'])
         hashes[source.split] = source.sha256
     return keys, hashes
 
@@ -160,7 +161,7 @@ def _eligible_rows(
         ):
             counts['missing_required_fields'] += 1
             continue
-        key = _text_key(text)
+        key = webis_text_key(text)
         words = key.split()
         if (
             not MIN_WORDS <= len(words) <= MAX_WORDS

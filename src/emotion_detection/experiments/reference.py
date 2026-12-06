@@ -63,6 +63,7 @@ class ReferenceTrainingOptions:
     non_interactive: bool = False
     skip_test: bool = False
     protocol: str | None = None
+    enriched_data: Path | None = None
 
 
 def _monitor(options):
@@ -189,6 +190,8 @@ def train_reference(options: ReferenceTrainingOptions) -> Path:
     """Preflight all selected tracks, then run independent models sequentially."""
     if options.track not in {"all", "a", "b", "c"}:
         raise ValueError("Select track all, a, b, or c")
+    if options.enriched_data is not None and (options.track, options.language) != ("a", "eng"):
+        raise ValueError("--enriched-data requires --track a --language eng")
     if options.protocol is not None and options.track not in {"all", "c"}:
         raise ValueError("--protocol applies only to Track C")
     if options.threshold is not None and options.track == "b":
@@ -221,6 +224,10 @@ def train_reference(options: ReferenceTrainingOptions) -> Path:
         )
         for choice in selected
     }
+    if options.enriched_data is not None:
+        from emotion_detection.datasets.webis_enrichment import append_webis_enrichment
+
+        datasets["a"] = append_webis_enrichment(datasets["a"], options.enriched_data)
     for choice in selected:
         data = datasets[choice.track]
         if choice.track == "c":

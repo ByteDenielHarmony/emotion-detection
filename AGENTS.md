@@ -35,6 +35,8 @@
   saved development/test reports. It must not train, load a model, download, or
   evaluate. Do not advertise evaluation or prediction commands that are not
   implemented.
+- `train reference --enriched-data` appends resolved Webis additions to English
+  Track A training only. Keep the prepared SemEval development and test splits.
 - `data download` verifies pinned raw files for English SemEval reference A/B/C,
   GoEmotions, and Webis-TLDR-17 by default. It leaves Webis archived and does not
   prepare datasets or generate project-specific splits.

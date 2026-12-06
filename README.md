@@ -294,8 +294,33 @@ Test inference follows the run's BF16/FP16 setting on CUDA; CPU uses FP32, and t
 actual inference precision is recorded in the test report. The report also records
 the selected epoch, frozen threshold, and test-data fingerprint. Development
 results in `metrics.json` and `validation_report.json` are not overwritten.
-Saved suites can be plotted with the read-only command below. Standalone
-evaluation and prediction commands are not implemented.
+Saved reference suites can be inspected with `report reference`.
+
+#### Train English Track A with resolved Webis additions
+
+With English Track A prepared and the two resolved Webis rounds available locally,
+build the additions once, then pass the output directory to training:
+
+```bash
+uv run --locked python -m emotion_detection.datasets.webis_enrichment \
+  --round data/processed/webis-tldr-17/round-01 \
+  --round data/processed/webis-tldr-17/round-02 \
+  data/processed/track-a-webis-rounds-01-02
+
+uv run --locked emotion train reference --track a --language eng --device cuda \
+  --enriched-data data/processed/track-a-webis-rounds-01-02 \
+  --epochs 10 --early-stopping-patience 3 --early-stopping-min-delta 0.001 \
+  --mixed-precision bf16 --run-id track-a-webis-rounds-01-02
+```
+
+The script joins each round's `resolved.csv` to its original batch by ID. Every
+resolved row keeps its labels, including rows marked `needs_review`. It reads
+the original English text, requires complete resolutions, and rejects ID or
+normalized-text overlaps. The output contains only additions and their provenance;
+the Webis ZIP is not needed. Training appends those rows to the normally prepared
+English Track A training set and uses the same development and test sets. The
+enrichment directory is tied to the prepared splits it was built against; build a
+new one if those splits change. Omit `--enriched-data` to train on SemEval alone.
 
 ### Train an English experiment
 
