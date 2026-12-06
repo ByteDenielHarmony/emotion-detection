@@ -18,7 +18,7 @@
   Inspect current code and distinguish implemented, tested, and trained models;
   a passing tiny-model test is not evidence of a pretrained-model benchmark run.
 - The argparse app supports `emotion` and `python -m emotion_detection`: `doctor`,
-  `data languages`, `data prepare`, read-only reference `data check`,
+  `data languages`, `data download`, `data prepare`, read-only reference `data check`,
   `train reference` (A/B/C sequentially by default; `--track` selects one),
   `train english` (registered English A/B models; `--track all` is A then B),
   `evaluate english` (one-shot held-out scoring of a saved English run; never
@@ -33,7 +33,14 @@
   joint-vs-separate comparison), and read-only `report reference`.
   `report reference` only reads an existing suite's epoch history, metadata, and
   saved development/test reports. It must not train, load a model, download, or
-  evaluate.
+  evaluate. Do not advertise evaluation or prediction commands that are not
+  implemented.
+- `train reference --enriched-data` appends resolved Webis additions to English
+  Track A training only. Keep the prepared SemEval development and test splits.
+- `data download` checks free space before acquiring pinned raw files for English
+  SemEval reference A/B/C, GoEmotions, and Webis-TLDR-17 by default. It retains the
+  verified Webis ZIP and extracts its JSON next to it. It does not prepare
+  datasets or generate project-specific splits.
 - Track A reference manifests cover 28 languages (84 pinned source files). Use
   `available_reference_languages(track=...)` for discovery, not duplicated CLI
   lists or an assumed common language set across tracks. C discovery lists target

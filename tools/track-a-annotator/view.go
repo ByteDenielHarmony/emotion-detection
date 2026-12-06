@@ -128,15 +128,21 @@ func (m *app) render() {
 	switch m.screen {
 	case practiceScreen, liveScreen:
 		content = m.workspace(width, height)
+	case resolutionScreen:
+		content = m.resolutionWorkspace(width, height)
 	case reviewScreen:
 		content = m.document(&m.body, width, height)
 	case exampleScreen:
 		content = m.document(&m.examples, width, height)
+	case guidelinesScreen:
+		content = m.document(m.currentGuidelines(), width, height)
+	case resolutionExplanationScreen:
+		content = m.document(&m.aiExplanation, width, height)
 	case nameScreen:
 		content, cursor = m.nameView(width, height)
 	case practiceDoneScreen, readyScreen:
 		content = m.transition(width, height)
-	case doneScreen:
+	case doneScreen, resolutionDoneScreen:
 		bodyWidth := min(96, width-4)
 		m.body.wrapTo(bodyWidth - 2)
 		if len(m.body.lines) > height {
@@ -215,6 +221,19 @@ func (m *app) header() []string {
 		name, detail = "Round review", m.roundName(false)
 	case exampleScreen:
 		name, detail = "Worked examples", fmt.Sprintf("%d examples", len(m.pack.examples))
+	case guidelinesScreen:
+		name = "Annotation guidelines"
+		if m.translated {
+			name = "Рекомендации по разметке"
+		}
+	case resolutionScreen:
+		name = "Resolve"
+		submitted, total = len(m.resolution.choices), len(m.resolution.queue)
+		detail = fmt.Sprintf("Review %d/%d", submitted+1, total)
+	case resolutionExplanationScreen:
+		name = "AI explanation"
+	case resolutionDoneScreen:
+		name = "Resolve"
 	case practiceDoneScreen:
 		name = "Practice"
 	case readyScreen, liveScreen, doneScreen:
@@ -315,7 +334,20 @@ func (m *app) footer(scrollCompletion bool) []string {
 	case exampleScreen:
 		hints = []string{hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"),
 			hint("Home/End", "Jump"), hint("e/Esc", "Back to practice")}
-	case doneScreen:
+	case guidelinesScreen:
+		hints = []string{hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"),
+			hint("Home/End", "Jump"), hint("g/Esc", "Back to annotation")}
+	case resolutionScreen:
+		move := hint("Up/Dn", "Move") + "  " + hint("Space", "Select")
+		if m.controls.reading {
+			move = hint("Up/Dn", "Scroll") + " " + hint("Home/End", "Jump")
+		}
+		return []string{move + "  " + hint("Tab", "Pane"),
+			hint("PgUp/Dn", "Text") + "  " + hint("Enter", "Save") + "  " + quit}
+	case resolutionExplanationScreen:
+		hints = []string{hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"),
+			hint("Home/End", "Jump"), hint("e/Esc", "Back to review")}
+	case doneScreen, resolutionDoneScreen:
 		if scrollCompletion {
 			hints = []string{hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"), hint("Home/End", "Jump")}
 		}
@@ -328,7 +360,8 @@ func (m *app) footer(scrollCompletion bool) []string {
 
 func (m *app) noticeLines() []string {
 	text := &m.notice.text
-	if m.screen == exampleScreen || text.content == "" {
+	if m.screen == exampleScreen || m.screen == guidelinesScreen ||
+		m.screen == resolutionExplanationScreen || text.content == "" {
 		return nil
 	}
 	maxRows := min(4, max(2, m.height/8))
@@ -381,16 +414,20 @@ func (m *app) entryHeading(heading string) string {
 	return rule + " " + bold.Render(heading) + " " + rule
 }
 
-func (m *app) feedbackEntry(heading string, item trainingItem) string {
-	return fmt.Sprintf("%s\n\n%s\n\n%s %s\n\n%s\n%s",
-		m.entryHeading(heading), displayText(item.text), bold.Render("Gold labels:"),
-		item.gold.description(), bold.Render("Explanation"), displayText(item.explanation))
+func (m *app) feedbackEntry(heading string, item trainingItem, answer *labels) string {
+	labelLines := bold.Render("Gold labels:") + " " + item.gold.description()
+	if answer != nil {
+		labelLines = bold.Render("Your answer:") + " " + answer.description() + "\n" + labelLines
+	}
+	return fmt.Sprintf("%s\n\n%s\n\n%s\n\n%s\n%s",
+		m.entryHeading(heading), displayText(item.text), labelLines,
+		bold.Render("Explanation"), displayText(item.explanation))
 }
 
 func (m *app) examplesDocument() string {
 	entries := make([]string, 0, len(m.pack.examples))
 	for i, item := range m.pack.examples {
-		entries = append(entries, m.feedbackEntry(fmt.Sprintf("Example %02d", i+1), item))
+		entries = append(entries, m.feedbackEntry(fmt.Sprintf("Example %02d", i+1), item, nil))
 	}
 	return strings.Join(entries, "\n\n")
 }
@@ -406,10 +443,10 @@ func (m *app) reviewDocument() string {
 	entries := []string{muted.Render(title)}
 	for _, feedback := range m.feedback {
 		heading := fmt.Sprintf("Item %02d", feedback.position)
-		if !feedback.correct {
-			entries = append(entries, m.entryHeading(heading+" - To retry")+"\n\n"+displayText(feedback.item.text))
+		if feedback.answer != feedback.item.gold {
+			entries = append(entries, m.feedbackEntry(heading+" - To retry", feedback.item, &feedback.answer))
 		} else if m.reviewAll {
-			entries = append(entries, m.feedbackEntry(heading+" - Correct", feedback.item))
+			entries = append(entries, m.feedbackEntry(heading+" - Correct", feedback.item, nil))
 		}
 	}
 	return strings.Join(entries, "\n\n")
@@ -459,12 +496,20 @@ func (m *app) transition(width, height int) []string {
 }
 
 func (m *app) completionDocument() string {
+	if m.screen == resolutionDoneScreen {
+		total := len(m.resolution.items)
+		message := fmt.Sprintf("%d items saved, %d reviewed.", total, len(m.resolution.queue))
+		return savedOutputDocument("Resolution complete", total, total, message, m.resolution.path)
+	}
 	count := len(m.live.rows)
-	path := m.live.path
+	message := fmt.Sprintf("All %d summaries are saved.", count)
+	return savedOutputDocument("Annotation complete", count, len(m.live.order), message, m.live.path)
+}
+
+func savedOutputDocument(title string, count, total int, message, path string) string {
 	if strings.ContainsFunc(path, unicode.IsControl) {
 		path = strconv.QuoteToGraphic(path)
 	}
-	return fmt.Sprintf("%s\n\n%s\n\n%d / %d\nAll %d summaries are saved.\n\n%s\n%s", success.Render("[Saved]"),
-		bold.Render("Annotation complete"), count, len(m.live.order), count, muted.Render("OUTPUT FILE"),
-		path)
+	return fmt.Sprintf("%s\n\n%s\n\n%d / %d\n%s\n\n%s\n%s", success.Render("[Saved]"),
+		bold.Render(title), count, total, message, muted.Render("OUTPUT FILE"), path)
 }

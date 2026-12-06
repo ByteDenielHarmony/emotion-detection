@@ -122,6 +122,8 @@ def test_judge_api_receives_only_the_passage(monkeypatch: pytest.MonkeyPatch) ->
         assert isinstance(request.data, bytes)
         payload = json.loads(request.data)
         assert payload['model'] == 'test-judge'
+        prompt = payload['messages'][0]['content']
+        assert "Independently label only the speaker's emotion." in prompt
         assert json.loads(payload['messages'][1]['content']) == {'passage': text}
         content = json.dumps(
             {'labels': ['fear'], 'explanation': 'Horrified means scared.'}

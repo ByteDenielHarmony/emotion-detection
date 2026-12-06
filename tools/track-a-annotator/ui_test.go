@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -33,6 +35,15 @@ func TestWorkspaceKeyboardAndResize(t *testing.T) {
 	before, top := m.controls, m.body.top
 	if !before.reading || before.answer != 1<<3 || top == 0 {
 		t.Fatal("paging or switching panes changed the answer")
+	}
+	press(m, 'g', tea.KeyEnd, tea.KeyEnter)
+	if m.screen != guidelinesScreen ||
+		!strings.Contains(ansi.Strip(m.View().Content), "Mark Needs review if a second reasonable reading") {
+		t.Fatal("could not read the end of the guide")
+	}
+	press(m, 'g')
+	if m.screen != practiceScreen || len(m.practice.Answers) != 0 || m.body.top != top || m.controls != before {
+		t.Fatal("consulting the guide changed the draft or reading position")
 	}
 	press(m, 'e', tea.KeyEnd)
 	examplesTop := m.examples.top
@@ -85,8 +96,124 @@ func TestWorkspaceKeyboardAndResize(t *testing.T) {
 		t.Fatal("removed numeric or review shortcut changed the answer")
 	}
 	press(m, tea.KeyTab, tea.KeyEnter)
-	if len(m.practice.Answers) != 1 || m.controls != (annotationControls{}) || m.body.top != 0 {
-		t.Fatal("submitting from the reading pane did not advance and reset the next item")
+	if len(m.practice.Answers) != 1 || m.controls != (annotationControls{reading: true}) || m.body.top != 0 {
+		t.Fatal("submitting from the reading pane did not advance while keeping focus")
+	}
+}
+
+func TestGuidelinesUseSpareAnnotationSpace(t *testing.T) {
+	const englishRule = "Whose emotion is it"
+	const russianRule = "Чья это эмоция"
+	dir := t.TempDir()
+	m, err := newApp(dir, testPack(t, dir), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.live = &liveSession{order: []sample{
+		{id: "1", text: "A short source text.", translation: "Короткий перевод."},
+	}}
+	m.show(liveScreen)
+	for _, width := range []int{80, 120} {
+		resize(m, width, 28)
+		assertFrameSize(t, m)
+		frame := ansi.Strip(m.View().Content)
+		if !strings.Contains(frame, englishRule) || !strings.Contains(frame, "A short source text.") {
+			t.Fatalf("the %d-column annotation view did not show the guide alongside the source", width)
+		}
+		press(m, 't')
+		assertFrameSize(t, m)
+		frame = ansi.Strip(m.View().Content)
+		if !strings.Contains(frame, russianRule) || !strings.Contains(frame, "Короткий перевод.") ||
+			strings.Contains(frame, englishRule) {
+			t.Fatalf("the %d-column annotation view did not switch the inline guide to Russian", width)
+		}
+		press(m, 't')
+	}
+	resize(m, 36, 14)
+	frame := ansi.Strip(m.View().Content)
+	if strings.Contains(frame, englishRule) || !strings.Contains(frame, "g Guidelines") ||
+		!strings.Contains(frame, "A short source text.") {
+		t.Fatal("the compact view did not prioritize the source and advertise the guide")
+	}
+	toggleControl(m, reviewControl)
+	press(m, 'g')
+	assertFrameSize(t, m)
+	if m.screen != guidelinesScreen || !strings.Contains(ansi.Strip(m.View().Content), englishRule) {
+		t.Fatal("the full guide was inaccessible from compact live annotation")
+	}
+	press(m, tea.KeyEnd)
+	englishTop := m.currentGuidelines().top
+	press(m, tea.KeyEscape, 't', 'g')
+	assertFrameSize(t, m)
+	frame = ansi.Strip(m.View().Content)
+	if m.screen != guidelinesScreen || !strings.Contains(frame, russianRule) ||
+		strings.Contains(frame, englishRule) || m.currentGuidelines().top != 0 {
+		t.Fatal("the full Russian guide did not open at the beginning")
+	}
+	press(m, tea.KeyEnd)
+	russianTop := m.currentGuidelines().top
+	press(m, tea.KeyEscape, 't', 'g')
+	if englishTop == 0 || m.currentGuidelines().top != englishTop {
+		t.Fatal("switching languages lost the English guide position")
+	}
+	press(m, tea.KeyEscape, 't', 'g')
+	if russianTop == 0 || m.currentGuidelines().top != russianTop {
+		t.Fatal("switching languages lost the Russian guide position")
+	}
+	press(m, tea.KeyEscape)
+	if m.screen != liveScreen || !m.translated || !m.controls.needsReview || m.controls.focused != reviewControl {
+		t.Fatal("returning from the guide discarded the live draft")
+	}
+}
+
+func TestTranslationAndCopyUseTheDisplayedText(t *testing.T) {
+	dir := t.TempDir()
+	m, err := newApp(dir, testPack(t, dir), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := "First English line\n" + strings.Repeat("More English text.\n", 20)
+	translation := "Primera línea en español\n" + strings.Repeat("Más texto en español.\n", 20)
+	m.live = &liveSession{
+		path: filepath.Join(dir, "annotations.csv"),
+		order: []sample{
+			{id: "1", text: original, translation: translation},
+			{id: "2", text: "Untranslated summary"},
+		},
+	}
+	var copies []string
+	m.writeClipboard = func(text string) error {
+		copies = append(copies, text)
+		return nil
+	}
+	m.show(liveScreen)
+	resize(m, 36, 14)
+	toggleControl(m, 0)
+	press(m, tea.KeyPgDown, tea.KeyTab, 'c')
+	top, draft := m.body.top, m.controls
+	press(m, 't', 'c')
+	frame := ansi.Strip(m.View().Content)
+	if m.body.top != 0 || !strings.Contains(frame, "Translation (t Original, c Copy)") ||
+		!strings.Contains(frame, "Primera línea en español") || strings.Contains(frame, "English") {
+		t.Fatal("translation did not replace the original in the reading pane")
+	}
+	assertFrameSize(t, m)
+	if len(copies) != 2 || copies[0] != original || copies[1] != translation {
+		t.Fatal("copy did not use the full text of the currently displayed version")
+	}
+	press(m, 't')
+	if m.body.top != top || m.controls != draft || m.body.content != original {
+		t.Fatal("returning to the original changed the draft or reading position")
+	}
+	press(m, 't', tea.KeyEnter, 't')
+	if len(m.live.rows) != 1 || m.translated || m.body.content != "Untranslated summary" ||
+		strings.Contains(ansi.Strip(m.View().Content), "t Translation") {
+		t.Fatal("the translation toggle did not reset or hide for the next untranslated item")
+	}
+	m.writeClipboard = func(string) error { return errors.New("no native clipboard") }
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'c'})
+	if cmd == nil || cmd() != tea.SetClipboard("Untranslated summary")() {
+		t.Fatal("native clipboard failure did not fall back to the terminal clipboard")
 	}
 }
 
@@ -99,12 +226,12 @@ func TestScreensFitSupportedTerminalSizes(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.live = &liveSession{order: []sample{
-		{"invisible-source-id", strings.Repeat("Wide words and emoji 👩🏽‍💻 日本語. ", 25)},
+		{id: "invisible-source-id", text: strings.Repeat("Wide words and emoji 👩🏽‍💻 日本語. ", 25)},
 	}}
 	m.live.path = "/output/" + strings.Repeat("long directory/", 22) + "result.csv"
 	m.practice.Answers = make([]labels, len(pack.practiceIDs))
 
-	for _, current := range []screen{nameScreen, practiceDoneScreen, readyScreen, reviewScreen, exampleScreen, liveScreen, doneScreen, practiceScreen} {
+	for _, current := range []screen{nameScreen, practiceDoneScreen, readyScreen, reviewScreen, exampleScreen, guidelinesScreen, liveScreen, doneScreen, practiceScreen} {
 		if current == practiceScreen {
 			m.practice.Answers = nil
 		}
@@ -169,14 +296,17 @@ func TestAllMissedReviewAndCompletionPathScroll(t *testing.T) {
 		}
 	}
 	for range 2 {
-		if !strings.Contains(m.body.content, "Practice text 35") || strings.Contains(m.body.content, "Gold labels:") {
-			t.Fatal("all-missed round did not show the texts without an answer key")
+		details := ansi.Strip(m.body.content)
+		if !strings.Contains(details, "Practice text 35") ||
+			!strings.Contains(details, "Your answer: No target emotion\nGold labels: Anger") ||
+			!strings.Contains(details, "Your answer: Anger\nGold labels: No target emotion") {
+			t.Fatal("all-missed round did not distinguish an explicit none from the correct answer")
 		}
 		press(m, 'f')
 	}
 	m.live = &liveSession{
 		path:  "/annotation/" + strings.Repeat("my directory/", 30) + "the-final-file.csv",
-		order: []sample{{"1", "Done"}},
+		order: []sample{{id: "1", text: "Done"}},
 		rows:  [][]string{{"1"}},
 	}
 	m.show(doneScreen)

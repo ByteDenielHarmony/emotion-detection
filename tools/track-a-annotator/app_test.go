@@ -17,7 +17,7 @@ func TestPracticeAndLiveResume(t *testing.T) {
 	pack := testPack(t, dir)
 	input := subset{
 		digest:  "pilot-digest",
-		samples: []sample{{"100", "First live summary"}, {"101", "Second live summary"}},
+		samples: []sample{{id: "100", text: "First live summary"}, {id: "101", text: "Second live summary"}},
 	}
 	launch := func(input subset) *app {
 		t.Helper()
@@ -39,8 +39,9 @@ func TestPracticeAndLiveResume(t *testing.T) {
 
 	toggleControl(m, 0)
 	press(m, 'e')
-	if m.screen != exampleScreen || !strings.Contains(m.examples.content, "Gold labels:") {
-		t.Fatal("worked example did not show gold labels")
+	if m.screen != exampleScreen || !strings.Contains(m.examples.content, "Gold labels:") ||
+		strings.Contains(m.examples.content, "Your answer:") {
+		t.Fatal("worked example did not show standalone gold feedback")
 	}
 	press(m, tea.KeyEnd, tea.KeyEscape)
 	if m.screen != practiceScreen || m.controls.answer != 1 {
@@ -59,18 +60,20 @@ func TestPracticeAndLiveResume(t *testing.T) {
 		answer(m, pack.practice[id].gold)
 	}
 	review := ansi.Strip(m.View().Content)
+	details := ansi.Strip(m.body.content)
 	if m.screen != reviewScreen || !strings.Contains(review, "Correct: 34") ||
 		!strings.Contains(review, "To retry: 1") || !strings.Contains(review, "Round accuracy: 97%") ||
-		!strings.Contains(m.body.content, "Practice text 01") || strings.Contains(m.body.content, "Practice text 02") ||
-		strings.Contains(m.body.content, "Gold labels:") || strings.Contains(m.body.content, "Explanation 01") {
-		t.Fatal("default review did not show only missed texts without answers")
+		!strings.Contains(details, "Practice text 01") || strings.Contains(details, "Practice text 02") ||
+		!strings.Contains(details, "Your answer: Anger\nGold labels: Anger, Joy") ||
+		!strings.Contains(details, "Explanation 01") {
+		t.Fatal("default review did not explain the missed answer")
 	}
 	press(m, 'f')
 	missed, _, found := strings.Cut(ansi.Strip(m.body.content), "Item 02")
-	if !found || !strings.Contains(missed, "Practice text 01") || strings.Contains(missed, "Gold labels:") ||
-		!strings.Contains(m.body.content, "Practice text 02") || !strings.Contains(m.body.content, "Explanation 02") ||
-		strings.Contains(m.body.content, "Explanation 01") {
-		t.Fatal("all-items review did not preserve order or limit detailed feedback to correct answers")
+	if !found || !strings.Contains(missed, "Your answer: Anger\nGold labels: Anger, Joy") ||
+		!strings.Contains(missed, "Explanation 01") ||
+		!strings.Contains(m.body.content, "Practice text 02") || !strings.Contains(m.body.content, "Explanation 02") {
+		t.Fatal("all-items review did not preserve feedback in item order")
 	}
 	press(m, tea.KeyEnd)
 	reviewTop := m.body.top
@@ -82,10 +85,12 @@ func TestPracticeAndLiveResume(t *testing.T) {
 	if strings.Contains(m.body.content, "Practice text 02") || !strings.Contains(m.body.content, "Practice text 01") {
 		t.Fatal("toggling back did not restore the missed-only list")
 	}
+	focused := m.controls.focused
 	press(m, tea.KeyEnter)
 	if m.screen != practiceScreen || len(m.practice.Pending) != 1 ||
-		m.practice.Pending[0] != pack.practiceIDs[0] || m.practice.Round != 2 {
-		t.Fatal("retry round contains the wrong practice items")
+		m.practice.Pending[0] != pack.practiceIDs[0] || m.practice.Round != 2 ||
+		m.body.content != "Practice text 01" || m.controls != (annotationControls{focused: focused}) {
+		t.Fatal("retry round did not show the missed item with a blank answer and no feedback")
 	}
 	m = launch(input)
 	if !strings.Contains(ansi.Strip(m.View().Content), "Round 2") {
@@ -202,7 +207,7 @@ func TestPracticeOnlyPreservesProgressForLiveMode(t *testing.T) {
 	}
 	batch := &liveBatch{
 		name:  "pilot",
-		input: subset{digest: "pilot-digest", samples: []sample{{"1", "Test summary"}}},
+		input: subset{digest: "pilot-digest", samples: []sample{{id: "1", text: "Test summary"}}},
 	}
 	if got := launch(batch).screen; got != readyScreen {
 		t.Fatalf("live launch did not recognize saved practice completion; screen = %v", got)
@@ -212,7 +217,7 @@ func TestPracticeOnlyPreservesProgressForLiveMode(t *testing.T) {
 func TestFailedLiveSaveKeepsDraftAndPosition(t *testing.T) {
 	dir := t.TempDir()
 	pack := testPack(t, dir)
-	input := subset{digest: "pilot-digest", samples: []sample{{"1", strings.Repeat("Long text here.\n", 50)}}}
+	input := subset{digest: "pilot-digest", samples: []sample{{id: "1", text: strings.Repeat("Long text here.\n", 50)}}}
 	if err := writeJSON(filepath.Join(dir, "profile.json"), profile{Name: "Alex"}); err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +260,9 @@ func TestFailedLiveSaveKeepsDraftAndPosition(t *testing.T) {
 
 func TestSubsetInput(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pilot.csv")
-	data := "\ufeffmetadata,text,id\r\nhidden,\"First line,\r\nsecond line\",one\r\n"
+	data := "\ufeffmetadata,text,translated_text,id\r\n" +
+		"hidden,\"First line,\r\nsecond line\",\"Primera línea,\r\nsegunda línea\",one\r\n" +
+		"hidden,No translation,   ,two\r\n"
 	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -263,16 +270,72 @@ func TestSubsetInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []sample{{"one", "First line,\nsecond line"}}
+	want := []sample{
+		{id: "one", text: "First line,\nsecond line", translation: "Primera línea,\nsegunda línea"},
+		{id: "two", text: "No translation"},
+	}
 	if !slices.Equal(input.samples, want) {
 		t.Fatalf("subset = %v, want %v", input.samples, want)
 	}
-	data += "hidden,Other text,one\r\n"
+	data += "hidden,Other text,,one\r\n"
 	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := loadSubset(path); err == nil || !strings.Contains(err.Error(), "duplicate ID") {
 		t.Fatalf("expected duplicate ID error, got %v", err)
+	}
+}
+
+func TestResumeWithAddedTranslations(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "pilot.csv")
+	load := func(contents string) subset {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		input, err := loadSubset(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return input
+	}
+	original := load("id,text\none,First\ntwo,Second\n")
+	session, err := loadLive(dir, "pilot", "Alex", original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.submit(1, false); err != nil {
+		t.Fatal(err)
+	}
+	orderPath := filepath.Join(filepath.Dir(session.path), "order.json")
+	var saved savedOrder
+	if found, err := readJSON(orderPath, &saved); err != nil || !found {
+		t.Fatalf("read fixture order: found = %v, err = %v", found, err)
+	}
+	saved.SourceFingerprint = "" // Simulate an existing session from before translations.
+	if err := writeJSON(orderPath, saved); err != nil {
+		t.Fatal(err)
+	}
+
+	translated := "id,text,translated_text\none,First,Primero\ntwo,Second,Segundo\n"
+	resumed, err := loadLive(dir, "pilot", "Alex", load(translated))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, item := range resumed.order {
+		if item.id != session.order[i].id || item.translation == "" {
+			t.Fatal("translation did not load with the existing shuffle order")
+		}
+	}
+	if len(resumed.rows) != 1 || !slices.Equal(resumed.rows[0], session.rows[0]) {
+		t.Fatal("translation changed the saved labels")
+	}
+	if _, err := loadLive(dir, "pilot", "Alex", load(strings.Replace(translated, "Primero", "Una", 1))); err != nil {
+		t.Fatalf("updating just a translation should be allowed: %v", err)
+	}
+	if _, err := loadLive(dir, "pilot", "Alex", load(strings.Replace(translated, "First", "Edited", 1))); err == nil {
+		t.Fatal("changing the original text should still prevent resuming")
 	}
 }
 

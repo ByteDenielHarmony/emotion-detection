@@ -123,6 +123,72 @@ This reports package versions, CUDA availability, GPU memory, and BF16 support.
 Requesting unavailable CUDA is an error; `--device auto` allows CPU fallback.
 Training also checks the requested device, so running `doctor` first is optional.
 
+### Download raw datasets
+
+```bash
+# Download and verify all three datasets in one run.
+uv run --locked emotion data download --non-interactive
+
+# Download just one: semeval, goemotions, or webis.
+uv run --locked emotion data download --dataset goemotions --non-interactive
+```
+
+The command checks free space before downloading anything, then saves versioned
+files under `data/raw/` and verifies pinned SHA-256 checksums. Valid local files
+are reused; invalid files are reported without being overwritten. It downloads
+the SemEval sources for English reference A/B/C, the official GoEmotions TSVs
+and per-annotator CSVs, and the 3.1 GB Webis-TLDR-17 ZIP from Zenodo.
+
+If the Webis download is interrupted, rerun the same command to continue from
+the saved `.part` file. If Zenodo returns the entire ZIP instead of the
+requested range, the download starts over. Only the complete archive that
+matches the pinned SHA-256 is made available as the final ZIP. The command keeps
+the ZIP and extracts `corpus-webis-tldr-17.json` next to it after checking free
+space again. A fresh Webis download and extraction need about 22.8 GB; if the ZIP
+already exists, extraction needs about 19.6 GB. The JSON is published only after
+its own SHA-256 matches. Rerunning the command reuses both verified files.
+
+The published GoEmotions splits are kept as supplied. Use the commands below
+to prepare datasets for training.
+
+To draw the 100-summary Webis annotation pilot, download Webis and SemEval with
+`data download` first, then run:
+
+```bash
+uv run --locked python -m emotion_detection.datasets.webis_pilot \
+  data/processed/webis-tldr-17/pilot-v1
+```
+
+The sampler streams the pinned ZIP and uses fixed subreddit pools and a seeded
+random draw. Give annotators only `pilot-100.csv`; `selection.json` contains the
+sampling groups and source IDs for the coordinator.
+
+The first enrichment round is frozen in
+[`webis-round-01.csv`](data/processed/webis-tldr-17/round-01/webis-round-01.csv).
+Use [the Round 2 config](configs/webis/round-02.toml) with the same verified
+Webis and SemEval files:
+
+```bash
+uv run --locked python -m emotion_detection.datasets.webis_draw \
+  --config configs/webis/round-02.toml data/processed/webis-tldr-17/round-02
+```
+
+Use a new TOML file and output directory name for each round. The file sets the
+seed, the cap per subreddit for the whole batch, the broad quota, and each
+emotion group's subreddit names and quota. `exclude_subreddits` applies to
+all pools, including the broad draw. Groups are drawn in file order, then
+the broad sample. If a quota cannot be met, no batch is published.
+
+The sampler uses a single ID log at
+`data/processed/webis-tldr-17/drawn-ids.sqlite3`. It excludes the frozen pilot
+and all previous draws, even items discarded after annotation. Use the latest
+version of the log and have one coordinator run the draws. New CSVs contain
+`id,text`; add `translated_text` for Russian translations after selection.
+Commit the batch and updated ID log to distribute a draw. Keep the two human
+assessments, the AI assessment, and `selection.json` separate from the shared
+batch until both annotators submit. Then commit them alongside `resolved.csv`
+and `resolved.csv.inputs.json` once adjudication is complete.
+
 ### Prepare and check data
 
 ```bash
@@ -232,8 +298,33 @@ Test inference follows the run's BF16/FP16 setting on CUDA; CPU uses FP32, and t
 actual inference precision is recorded in the test report. The report also records
 the selected epoch, frozen threshold, and test-data fingerprint. Development
 results in `metrics.json` and `validation_report.json` are not overwritten.
-Saved suites can be plotted with the read-only command below. Standalone
-evaluation and prediction commands are not implemented.
+Saved reference suites can be inspected with `report reference`.
+
+#### Train English Track A with resolved Webis additions
+
+With English Track A prepared and the two resolved Webis rounds available locally,
+build the additions once, then pass the output directory to training:
+
+```bash
+uv run --locked python -m emotion_detection.datasets.webis_enrichment \
+  --round data/processed/webis-tldr-17/round-01 \
+  --round data/processed/webis-tldr-17/round-02 \
+  data/processed/track-a-webis-rounds-01-02
+
+uv run --locked emotion train reference --track a --language eng --device cuda \
+  --enriched-data data/processed/track-a-webis-rounds-01-02 \
+  --epochs 10 --early-stopping-patience 3 --early-stopping-min-delta 0.001 \
+  --mixed-precision bf16 --run-id track-a-webis-rounds-01-02
+```
+
+The script joins each round's `resolved.csv` to its original batch by ID. Every
+resolved row keeps its labels, including rows marked `needs_review`. It reads
+the original English text, requires complete resolutions, and rejects ID or
+normalized-text overlaps. The output contains only additions and their provenance;
+the Webis ZIP is not needed. Training appends those rows to the normally prepared
+English Track A training set and uses the same development and test sets. The
+enrichment directory is tied to the prepared splits it was built against; build a
+new one if those splits change. Omit `--enriched-data` to train on SemEval alone.
 
 ### Train an English experiment
 

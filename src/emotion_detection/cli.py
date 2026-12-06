@@ -105,6 +105,24 @@ def build_parser():
     )
     languages.add_argument("--release", help="Registered pinned dataset release")
     languages.set_defaults(handler=_list_languages)
+
+    download = data_commands.add_parser(
+        "download", help="Check storage, download raw datasets, and extract Webis"
+    )
+    _common_options(download)
+    download.add_argument(
+        "--dataset",
+        choices=("all", "semeval", "goemotions", "webis"),
+        default="all",
+        help="Raw dataset to download (default: all three)",
+    )
+    download.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help="Never prompt for manual recovery",
+    )
+    download.set_defaults(handler=_download_data)
+
     prepare = data_commands.add_parser(
         "prepare", help="Download, verify, and prepare datasets"
     )
@@ -251,6 +269,11 @@ def build_parser():
         "--prepare-data",
         action="store_true",
         help="Explicitly acquire and prepare the selected dataset before training",
+    )
+    reference.add_argument(
+        "--enriched-data",
+        type=Path,
+        help="Append prepared Webis additions to training (English Track A only)",
     )
     reference.add_argument(
         "--non-interactive",
@@ -582,6 +605,23 @@ def _list_languages(args):
     return 0
 
 
+def _download_data(args):
+    from emotion_detection.datasets.acquisition import AcquisitionError
+    from emotion_detection.datasets.download import download_datasets
+
+    root = args.project_root.resolve()
+    try:
+        download_datasets(
+            args.dataset,
+            project_root=root,
+            interactive=False if args.non_interactive else None,
+        )
+    except AcquisitionError as error:
+        raise RuntimeError(str(error)) from error
+    print(f"Raw dataset downloads verified in {root / 'data/raw'}")
+    return 0
+
+
 def _prepare_data(args):
     root = args.project_root.resolve()
     if args.dataset == "joint":
@@ -713,6 +753,7 @@ def _train_reference(args):
         "run_id",
         "local_files_only",
         "prepare_data",
+        "enriched_data",
         "non_interactive",
         "skip_test",
         "protocol",

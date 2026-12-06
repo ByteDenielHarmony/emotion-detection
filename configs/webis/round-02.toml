@@ -1,0 +1,57 @@
+seed = 202602
+broad_count = 50
+max_per_subreddit = 12
+
+# Round 1: strictly above 50% No target emotion, with at least five draws.
+exclude_subreddits = [
+    "askreddit",
+    "fitness",
+    "loseit",
+    "offmychest",
+    "running",
+    "talesfromretail",
+    "talesfromtechsupport",
+    "talesfromthefrontdesk",
+    "tifu",
+    "todayilearned",
+]
+
+[groups.anger]
+count = 100
+subreddits = [
+    "rant",
+    "vent",
+    "talesfromyourserver",
+    "talesfromthepizzaguy",
+    "talesfromcallcenters",
+    "pettyrevenge",
+    "prorevenge",
+    "badroommates",
+    "mildlyinfuriating",
+    "justnomil",
+]
+
+[groups.joy]
+count = 75
+# Prioritize communities about good news, personal wins, and shared appreciation.
+subreddits = [
+    "happy",
+    "mademesmile",
+    "britishsuccess",
+    "randomactsofkindness",
+    "randomkindness",
+    "randomactsofcards",
+    "random_acts_of_amazon",
+    "progresspics",
+    "aww",
+    "animalsbeingbros",
+    "upliftingnews",
+]
+
+[groups.sadness]
+count = 15
+subreddits = ["depression", "griefsupport", "breakups", "relationships"]
+
+[groups.surprise]
+count = 10
+subreddits = ["glitch_in_the_matrix", "mildlyinteresting", "unexpected"]

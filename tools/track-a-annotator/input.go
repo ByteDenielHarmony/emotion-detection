@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -58,9 +59,12 @@ func binary(value bool) string {
 func isBinary(value string) bool { return value == "0" || value == "1" }
 
 type sample struct {
-	id   string
-	text string
+	id          string
+	text        string
+	translation string
 }
+
+const translationColumn = "translated_text"
 
 type trainingItem struct {
 	sample
@@ -76,8 +80,9 @@ type trainingPack struct {
 }
 
 type subset struct {
-	digest  string
-	samples []sample
+	digest       string
+	sourceDigest string
+	samples      []sample
 }
 
 type csvTable struct {
@@ -116,6 +121,27 @@ func (t csvTable) columnIndexes(required ...string) (map[string]int, error) {
 	return indexes, nil
 }
 
+// Fingerprint the original CSV records so changes to the optional translation
+// do not start a new annotation session.
+func (t csvTable) sourceDigest(indexes map[string]int) string {
+	hash := sha256.New()
+	writer := csv.NewWriter(hash)
+	index, translated := indexes[translationColumn]
+	write := func(row []string) {
+		if translated {
+			row = slices.Concat(row[:index], row[index+1:])
+		}
+		// The hash writer never returns an error.
+		_ = writer.Write(row)
+	}
+	write(t.header)
+	for _, row := range t.rows {
+		write(row)
+	}
+	writer.Flush()
+	return fmt.Sprintf("%x", hash.Sum(nil))
+}
+
 func readInput(path string) (csvTable, string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -137,8 +163,15 @@ func readSample(row []string, indexes map[string]int, ids map[string]bool) (samp
 	if strings.TrimSpace(displayText(text)) == "" {
 		return sample{}, fmt.Errorf("empty text for ID %q", id)
 	}
+	item := sample{id: id, text: text}
+	if index, ok := indexes[translationColumn]; ok {
+		item.translation = displayText(row[index])
+		if strings.TrimSpace(item.translation) == "" {
+			item.translation = ""
+		}
+	}
 	ids[id] = true
-	return sample{id: id, text: text}, nil
+	return item, nil
 }
 
 func loadSubset(path string) (subset, error) {
@@ -153,7 +186,7 @@ func loadSubset(path string) (subset, error) {
 	if len(table.rows) == 0 {
 		return subset{}, fmt.Errorf("subset has no samples")
 	}
-	result := subset{digest: digest}
+	result := subset{digest: digest, sourceDigest: table.sourceDigest(indexes)}
 	ids := make(map[string]bool, len(table.rows))
 	for i, row := range table.rows {
 		item, err := readSample(row, indexes, ids)
