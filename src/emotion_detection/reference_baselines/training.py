@@ -7,7 +7,10 @@ from pathlib import Path
 from transformers import TrainerCallback
 
 from emotion_detection.evaluation.reporting import format_development_report
-from emotion_detection.reference_baselines.tasks import BinaryEmotionTask
+from emotion_detection.reference_baselines.tasks import (
+    BinaryEmotionTask,
+    task_for_track,
+)
 
 
 def validate_crosslingual_checkpoint(model_name, target_language):
@@ -44,6 +47,11 @@ def whole_epoch_count(epochs: float) -> int:
     if not math.isfinite(epochs) or epochs < 1 or int(epochs) != epochs:
         raise ValueError("epochs must be a positive whole number")
     return int(epochs)
+
+
+def resolve_training_monitor(track: str, monitor: str) -> str:
+    """Resolve automatic selection using the task's primary metric."""
+    return task_for_track(track).primary_metric if monitor == "auto" else monitor
 
 
 def validate_training_control(

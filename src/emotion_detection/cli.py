@@ -68,6 +68,103 @@ def _reference_selection(parser, *, training=False):
     )
 
 
+def _training_controls(parser, *, reference=False):
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument(
+        "--epochs",
+        type=_positive_float,
+        default=2,
+        help="Training epochs (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--learning-rate",
+        type=_positive_float,
+        default=1e-5 if reference else None,
+        help="Learning rate (defaults to the model's recipe)",
+    )
+    parser.add_argument(
+        "--monitor",
+        choices=("auto", "macro_f1", "pearson", "loss"),
+        default="auto",
+        help="Selection/stopping metric (auto: A/C macro-F1, B Pearson)",
+    )
+    stopping = parser.add_mutually_exclusive_group()
+    stopping.add_argument(
+        "--early-stopping-patience",
+        type=_positive_int,
+        help="Stop after this many non-improving epochs"
+        + (" (disabled by default)" if reference else " (default: 3)"),
+    )
+    stopping.add_argument(
+        "--no-early-stopping", action="store_true", help="Train to the epoch limit"
+    )
+    parser.add_argument(
+        "--early-stopping-min-delta",
+        type=_nonnegative_float,
+        default=0.0 if reference else None,
+        help="Minimum improvement to reset patience; requires early stopping",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=_positive_int,
+        default=2 if reference else None,
+        help="Per-device batch size (defaults to the model's recipe)",
+    )
+    parser.add_argument(
+        "--max-length",
+        type=_positive_int,
+        default=256,
+        help="Maximum input tokens (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--seed", type=int, default=42, help="Random seed (default: %(default)s)"
+    )
+    parser.add_argument(
+        "--threshold", type=float, help="A/C emotion probability threshold (default 0.5)"
+    )
+    parser.add_argument(
+        "--run-id", help="Nonexisting run name; otherwise generate a unique ID"
+    )
+    parser.add_argument(
+        "--local-files-only",
+        action="store_true",
+        help="Forbid model/tokenizer downloads; independent of dataset preparation",
+    )
+    parser.add_argument(
+        "--prepare-data",
+        action="store_true",
+        help="Explicitly acquire and prepare the selected dataset before training",
+    )
+    parser.add_argument(
+        "--non-interactive", action="store_true", help="Never prompt during --prepare-data"
+    )
+    parser.add_argument(
+        "--skip-test",
+        action="store_true",
+        help="Skip final held-out test evaluation after the best checkpoint is saved",
+    )
+
+
+def _enrichment_options(parser):
+    enrichment = parser.add_mutually_exclusive_group()
+    enrichment.add_argument(
+        "--enriched-data",
+        type=Path,
+        help="Append prepared Webis additions to training (English Track A only)",
+    )
+    enrichment.add_argument(
+        "--enrichment",
+        choices=("goemotions",),
+        help="Use prepared GoEmotions enrichment for English Track A training",
+    )
+    parser.add_argument(
+        "--enrichment-max-examples",
+        type=_positive_int,
+        default=4000,
+        help="GoEmotions subset size when preparing enrichment (default: %(default)s)",
+    )
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="emotion", description="Emotion detection experiment tools"
@@ -188,42 +285,8 @@ def build_parser():
     reference.add_argument(
         "--revision", help="Pretrained model revision; overrides known checkpoint pins"
     )
-    reference.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
-    reference.add_argument(
-        "--epochs",
-        type=_positive_float,
-        default=2,
-        help="Training epochs (default: %(default)s)",
-    )
-    reference.add_argument(
-        "--learning-rate",
-        type=_positive_float,
-        default=1e-5,
-        help="Learning rate (default: %(default)s)",
-    )
-    reference.add_argument(
-        "--monitor",
-        choices=("auto", "macro_f1", "pearson", "loss"),
-        default="auto",
-        help="Selection/stopping metric (auto: A/C macro-F1, B Pearson); loss applies to every track",
-    )
-    reference.add_argument(
-        "--early-stopping-patience",
-        type=_positive_int,
-        help="Enable early stopping after this many non-improving epochs (disabled by default)",
-    )
-    reference.add_argument(
-        "--early-stopping-min-delta",
-        type=_nonnegative_float,
-        default=0.0,
-        help="Minimum metric improvement to reset patience; requires --early-stopping-patience (default: %(default)s)",
-    )
-    reference.add_argument(
-        "--batch-size",
-        type=_positive_int,
-        default=2,
-        help="Per-device microbatch size (default: %(default)s)",
-    )
+    _training_controls(reference, reference=True)
+    _enrichment_options(reference)
     reference.add_argument(
         "--gradient-accumulation-steps",
         type=_positive_int,
@@ -241,49 +304,6 @@ def build_parser():
         choices=("auto", "no", "bf16", "fp16"),
         default="auto",
         help="Automatic CUDA BF16/FP16 or CPU FP32 by default",
-    )
-    reference.add_argument(
-        "--max-length",
-        type=_positive_int,
-        default=256,
-        help="Maximum input tokens (default: %(default)s)",
-    )
-    reference.add_argument(
-        "--seed", type=int, default=42, help="Random seed (default: %(default)s)"
-    )
-    reference.add_argument(
-        "--threshold",
-        type=float,
-        default=None,
-        help="A/C emotion probability threshold (default 0.5); B uses argmax",
-    )
-    reference.add_argument(
-        "--run-id", help="Nonexisting run name; otherwise generate a unique ID"
-    )
-    reference.add_argument(
-        "--local-files-only",
-        action="store_true",
-        help="Forbid model/tokenizer downloads; independent of dataset preparation",
-    )
-    reference.add_argument(
-        "--prepare-data",
-        action="store_true",
-        help="Explicitly acquire and prepare the selected dataset before training",
-    )
-    reference.add_argument(
-        "--enriched-data",
-        type=Path,
-        help="Append prepared Webis additions to training (English Track A only)",
-    )
-    reference.add_argument(
-        "--non-interactive",
-        action="store_true",
-        help="Never prompt during --prepare-data",
-    )
-    reference.add_argument(
-        "--skip-test",
-        action="store_true",
-        help="Skip final held-out test evaluation after the best checkpoint is saved",
     )
     reference.set_defaults(handler=_train_reference)
 
@@ -308,49 +328,12 @@ def build_parser():
         choices=("regex", "modernbert"),
         help="BiLSTM input tokenizer (default: regex)",
     )
-    english.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
-    english.add_argument(
-        "--epochs",
-        type=_positive_float,
-        default=2,
-        help="Training epochs (default: %(default)s)",
-    )
-    english.add_argument(
-        "--seed", type=int, default=42, help="Random seed (default: %(default)s)"
-    )
-    english.add_argument(
-        "--run-id", help="Nonexisting run name; otherwise generate a unique ID"
-    )
     english.add_argument(
         "--release",
         help="Pinned reference release (default: registered official release)",
     )
-    english.add_argument(
-        "--prepare-data",
-        action="store_true",
-        help="Explicitly acquire and prepare the selected English dataset before training",
-    )
-    english.add_argument(
-        "--non-interactive",
-        action="store_true",
-        help="Never prompt during --prepare-data",
-    )
-    english.add_argument(
-        "--skip-test",
-        action="store_true",
-        help="Skip final held-out test evaluation after the best checkpoint is saved",
-    )
-    english.add_argument(
-        "--enrichment",
-        choices=("goemotions",),
-        help="Optional English Track A training enrichment (development/test unchanged)",
-    )
-    english.add_argument(
-        "--enrichment-max-examples",
-        type=_positive_int,
-        default=4000,
-        help="GoEmotions subset size when preparing enrichment (default: %(default)s)",
-    )
+    _training_controls(english)
+    _enrichment_options(english)
     english.set_defaults(handler=_train_english)
 
     joint = training_commands.add_parser(
@@ -761,6 +744,8 @@ def _train_reference(args):
         "local_files_only",
         "prepare_data",
         "enriched_data",
+        "enrichment",
+        "enrichment_max_examples",
         "non_interactive",
         "skip_test",
         "protocol",
@@ -841,6 +826,16 @@ def _train_english(args):
         enrichment=args.enrichment,
         enrichment_max_examples=args.enrichment_max_examples,
         bilstm_tokenizer=args.bilstm_tokenizer,
+        enriched_data=args.enriched_data,
+        learning_rate=args.learning_rate,
+        batch_size=args.batch_size,
+        max_length=args.max_length,
+        threshold=args.threshold,
+        local_files_only=args.local_files_only,
+        monitor=args.monitor,
+        early_stopping_patience=args.early_stopping_patience,
+        early_stopping_min_delta=args.early_stopping_min_delta,
+        no_early_stopping=args.no_early_stopping,
     )
     run = train_english(options)
     if args.track == "all":

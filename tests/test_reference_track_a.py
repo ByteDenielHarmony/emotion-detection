@@ -838,6 +838,7 @@ def test_default_suite_trains_fresh_a_b_c_sequentially(
         return track_datasets[track]
 
     monkeypatch.setattr(experiment, "load_prepared_reference_dataset", load_data)
+    monkeypatch.setattr("emotion_detection.datasets.load_prepared_reference_dataset", load_data)
     monkeypatch.setattr(base, "load_sequence_classifier", load_model)
     monkeypatch.setattr(track_a, "load_sequence_classifier", load_model)
     assert (
@@ -900,6 +901,7 @@ def test_suite_preflights_all_data_before_any_training(
         pytest.fail("No track may train before the complete suite passes preflight")
 
     monkeypatch.setattr(experiment, "load_prepared_reference_dataset", load)
+    monkeypatch.setattr("emotion_detection.datasets.load_prepared_reference_dataset", load)
     monkeypatch.setattr(experiment, "_train_one", forbidden)
     assert (
         main(["train", "reference", "--project-root", str(tmp_path), "--device", "cpu"])
@@ -916,11 +918,12 @@ def test_suite_failure_preserves_completed_tracks(
     from emotion_detection.experiments import reference as experiment
 
     calls = []
-    monkeypatch.setattr(
-        experiment,
-        "load_prepared_reference_dataset",
-        lambda track, *args, **kw: track_datasets[track],
-    )
+
+    def load(track, *args, **kwargs):
+        return track_datasets[track]
+
+    monkeypatch.setattr(experiment, "load_prepared_reference_dataset", load)
+    monkeypatch.setattr("emotion_detection.datasets.load_prepared_reference_dataset", load)
 
     def train(options, data, *, output_dir):
         calls.append(options.track)

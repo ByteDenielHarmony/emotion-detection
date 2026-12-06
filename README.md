@@ -300,7 +300,7 @@ the selected epoch, frozen threshold, and test-data fingerprint. Development
 results in `metrics.json` and `validation_report.json` are not overwritten.
 Saved reference suites can be inspected with `report reference`.
 
-#### Train English Track A with resolved Webis additions
+#### Enrich English Track A training
 
 With English Track A prepared and the two resolved Webis rounds available locally,
 build the additions once, then pass the output directory to training:
@@ -324,7 +324,15 @@ normalized-text overlaps. The output contains only additions and their provenanc
 the Webis ZIP is not needed. Training appends those rows to the normally prepared
 English Track A training set and uses the same development and test sets. The
 enrichment directory is tied to the prepared splits it was built against; build a
-new one if those splits change. Omit `--enriched-data` to train on SemEval alone.
+new one if those splits change. The same `--enriched-data` option works with
+`train english --track a` for both `bilstm` and `modernbert`.
+
+Both training commands also accept `--enrichment goemotions` for English Track A.
+Prepare it first with `data prepare --dataset goemotions`, or add `--prepare-data`
+to training. Preparation maps the pinned GoEmotions train TSV to the five English
+labels, removes text overlap with SemEval, and selects a deterministic subset.
+Webis and GoEmotions are alternative training extensions; omit both flags to use
+SemEval alone. Development and test examples are the same in all three cases.
 
 ### Train an English experiment
 
@@ -355,7 +363,12 @@ uv run --locked emotion train english --model modernbert --track a --device cuda
 uv run --locked emotion train english --model bilstm --track a \
   --bilstm-tokenizer modernbert --device cpu --skip-test --run-id bilstm-a-modernbert-tokenizer
 
-# Same model with GoEmotions-enriched training (dev/test unchanged)
+# BiLSTM with resolved Webis additions and its default regex tokenizer
+uv run --locked emotion train english --model bilstm --track a --device cuda \
+  --enriched-data data/processed/track-a-webis-rounds-01-02 \
+  --epochs 10 --skip-test --run-id bilstm-a-webis-dev
+
+# ModernBERT with GoEmotions-enriched training
 uv run --locked emotion train english --model modernbert --track a \
   --enrichment goemotions --epochs 10 --device cuda --skip-test \
   --run-id modernbert-a-goemotions-dev
@@ -368,15 +381,16 @@ vocabulary from subwords that appear at least twice in training, without adding
 boundary tokens. The exported checkpoint includes the tokenizer for offline
 evaluation.
 
-`data prepare --dataset goemotions` downloads the pinned GoEmotions train TSV,
-maps fine labels onto anger/fear/joy/sadness/surprise (Ekman-style; drops
-neutral/disgust), removes text leakage against prepared English A train/dev/test,
-and appends a deterministic subset to training only. Compare that run’s
-development macro-F1 with the unenriched ModernBERT run before any test score.
-
 Training reads the prepared English data and does not prepare it unless
 `--prepare-data` is set. `fit` receives the training and development frames.
-The best development epoch is kept: macro-F1 for A and mean Pearson for B.
+`--monitor auto` selects by development macro-F1 for A or mean Pearson for B;
+`--monitor loss` selects by development loss. `train english` preserves each
+model's default recipe. Override it with `--batch-size`, `--learning-rate`,
+`--max-length`, or a Track A `--threshold`. Early stopping defaults to
+patience 3 and minimum improvement 0.001; use `--early-stopping-patience` and
+`--early-stopping-min-delta` to change them, or `--no-early-stopping` to train
+to the epoch limit. Reference training enables early stopping only when
+patience is supplied.
 After that checkpoint is exported, the held-out test set is scored once.
 `--skip-test` leaves the test files unwritten. Existing run directories are
 not overwritten. A suite writes `output/runs/<run-id>/summary.json` plus `a/`

@@ -16,6 +16,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from emotion_detection.datasets.english import (
+    load_prepared_english_track_a,
+    prepare_english_track_a,
+    validate_english_enrichment,
+)
+from emotion_detection.datasets.goemotions import DEFAULT_MAX_EXAMPLES
 from emotion_detection.datasets.sources import DEFAULT_RELEASE, ENGLISH_LABELS
 from emotion_detection.evaluation.development import selected_development_record
 from emotion_detection.evaluation.reference import (
@@ -25,13 +31,18 @@ from emotion_detection.evaluation.reference import (
     write_heldout_artifacts,
 )
 from emotion_detection.models.english import (
+    DEFAULT_EARLY_STOPPING_PATIENCE,
     create_english_model,
     load_english_checkpoint,
     require_english_model,
     supported_english_tracks,
 )
 from emotion_detection.reference_baselines.tasks import task_for_track
-from emotion_detection.reference_baselines.training import whole_epoch_count
+from emotion_detection.reference_baselines.training import (
+    resolve_training_monitor,
+    validate_training_control,
+    whole_epoch_count,
+)
 from emotion_detection.reference_baselines.transformer import resolve_device
 
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
@@ -53,12 +64,52 @@ class EnglishTrainingOptions:
     non_interactive: bool = False
     skip_test: bool = False
     enrichment: str | None = None
-    enrichment_max_examples: int = 4000
+    enrichment_max_examples: int = DEFAULT_MAX_EXAMPLES
     bilstm_tokenizer: str | None = None
+    enriched_data: Path | None = None
+    learning_rate: float | None = None
+    batch_size: int | None = None
+    max_length: int = 256
+    threshold: float | None = None
+    local_files_only: bool = False
+    monitor: str = "auto"
+    early_stopping_patience: int | None = None
+    early_stopping_min_delta: float | None = None
+    no_early_stopping: bool = False
 
 
-def _monitor(track):
-    return "pearson" if track == "b" else "macro_f1"
+def _validate_recipe(options, tracks):
+    if options.learning_rate is not None and (
+        not math.isfinite(options.learning_rate) or options.learning_rate <= 0
+    ):
+        raise ValueError("learning_rate must be positive and finite")
+    for name in ("batch_size", "max_length"):
+        value = getattr(options, name)
+        if name == "batch_size" and value is None:
+            continue
+        if type(value) is not int or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    if options.threshold is not None:
+        if options.track == "b":
+            raise ValueError("Track B uses argmax intensity classes, not --threshold")
+        if not 0 <= options.threshold <= 1:
+            raise ValueError("threshold must be between 0 and 1")
+    patience = options.early_stopping_patience
+    min_delta = options.early_stopping_min_delta
+    if options.no_early_stopping:
+        if patience is not None or min_delta is not None:
+            raise ValueError(
+                "--no-early-stopping cannot be combined with patience or min-delta"
+            )
+    elif patience is None:
+        patience = DEFAULT_EARLY_STOPPING_PATIENCE
+    for track in tracks:
+        validate_training_control(
+            resolve_training_monitor(track, options.monitor),
+            patience,
+            0.0 if min_delta is None else min_delta,
+            primary_metric=task_for_track(track).primary_metric,
+        )
 
 
 def _validate_run_id(run_id):
@@ -299,7 +350,7 @@ def _evaluate_test(
 
 
 def _train_one(options, data, *, output_dir, run_id, device):
-    monitor = _monitor(options.track)
+    monitor = resolve_training_monitor(options.track, options.monitor)
     model = None
     try:
         model = create_english_model(options.model, options, data)
@@ -387,57 +438,50 @@ def _train_one(options, data, *, output_dir, run_id, device):
 
 def _load_selected(options, tracks):
     from emotion_detection.datasets import (
-        load_prepared_goemotions_enrichment,
         load_prepared_reference_dataset,
-        prepare_goemotions_enrichment,
         prepare_reference_dataset,
     )
     from emotion_detection.datasets.acquisition import AcquisitionError
 
-    enrichment = options.enrichment
-    if enrichment not in {None, "goemotions"}:
-        raise ValueError("enrichment must be omitted or 'goemotions'")
-    if enrichment == "goemotions" and "b" in tracks and options.track == "b":
-        raise ValueError("GoEmotions enrichment applies to English Track A only")
-
     if options.prepare_data:
+        interactive = False if options.non_interactive else None
         for track in tracks:
+            if track == "a":
+                prepare_english_track_a(
+                    project_root=options.project_root,
+                    release=options.release,
+                    interactive=interactive,
+                    enrichment=options.enrichment,
+                    max_examples=options.enrichment_max_examples,
+                    seed=options.seed,
+                )
+                continue
             try:
                 prepare_reference_dataset(
                     track,
                     "eng",
                     release=options.release,
                     project_root=options.project_root,
-                    interactive=False if options.non_interactive else None,
+                    interactive=interactive,
                 )
             except AcquisitionError as error:
                 raise RuntimeError(str(error)) from error
-        if enrichment == "goemotions" and "a" in tracks:
-            try:
-                prepare_goemotions_enrichment(
-                    project_root=options.project_root,
-                    release=options.release,
-                    max_examples=options.enrichment_max_examples,
-                    seed=options.seed,
-                    interactive=False if options.non_interactive else None,
-                )
-            except AcquisitionError as error:
-                raise RuntimeError(str(error)) from error
-
     datasets = {}
     for track in tracks:
-        if enrichment == "goemotions" and track == "a":
-            data = load_prepared_goemotions_enrichment(
+        if track == "a":
+            datasets["a"] = load_prepared_english_track_a(
                 project_root=options.project_root,
                 release=options.release,
+                enrichment=options.enrichment,
+                enriched_data=options.enriched_data,
             )
-        else:
-            data = load_prepared_reference_dataset(
-                track,
-                "eng",
-                release=options.release,
-                project_root=options.project_root,
-            )
+            continue
+        data = load_prepared_reference_dataset(
+            track,
+            "eng",
+            release=options.release,
+            project_root=options.project_root,
+        )
         if (
             tuple(data.label_names) != ENGLISH_LABELS
             or data.metadata.get("track") != track
@@ -478,12 +522,23 @@ def evaluate_english_run(
     model_name = metadata.get("model")
     if track not in {"a", "b"} or not isinstance(model_name, str):
         raise ValueError("English run metadata must record track and model")
-    selected = _require_development_selection(run, _monitor(track))
+    monitor = resolve_training_monitor(
+        track, metadata.get("training", {}).get("monitor", "auto")
+    )
+    validate_training_control(
+        monitor, None, 0.0, primary_metric=task_for_track(track).primary_metric
+    )
+    selected = _require_development_selection(run, monitor)
     _require_checkpoint(run)
     require_unscored_run(run)
 
     provenance = metadata.get("data", {}).get("provenance", {})
-    prepared_release = release or provenance.get("release") or DEFAULT_RELEASE
+    prepared_release = (
+        release
+        or provenance.get("release")
+        or provenance.get("reference_release")
+        or DEFAULT_RELEASE
+    )
     from emotion_detection.datasets import load_prepared_reference_dataset
 
     data = load_prepared_reference_dataset(
@@ -551,6 +606,12 @@ def train_english(options: EnglishTrainingOptions) -> Path:
     """Preflight English A/B data, then fit the registered model sequentially."""
     if options.track not in {"all", "a", "b"}:
         raise ValueError("Select track all, a, or b")
+    validate_english_enrichment(
+        options.track,
+        "eng",
+        enrichment=options.enrichment,
+        enriched_data=options.enriched_data,
+    )
     if not math.isfinite(options.epochs) or options.epochs <= 0:
         raise ValueError("epochs must be positive and finite")
     if not isinstance(options.seed, int) or isinstance(options.seed, bool):
@@ -566,6 +627,7 @@ def train_english(options: EnglishTrainingOptions) -> Path:
     if options.model == "bilstm":
         whole_epoch_count(options.epochs)
     tracks = ("a", "b") if options.track == "all" else (options.track,)
+    _validate_recipe(options, tracks)
     supported = supported_english_tracks(options.model)
     unsupported = [track for track in tracks if track not in supported]
     if unsupported:
@@ -585,7 +647,7 @@ def train_english(options: EnglishTrainingOptions) -> Path:
     for track in tracks:
         print(
             f"Plan {track.upper()}: {len(datasets[track].train)} train; "
-            f"selection={_monitor(track)}",
+            f"selection={resolve_training_monitor(track, options.monitor)}",
             flush=True,
         )
     if options.track != "all":
@@ -608,7 +670,7 @@ def train_english(options: EnglishTrainingOptions) -> Path:
         "tracks": {
             track: {
                 "status": "pending",
-                "metric": _monitor(track),
+                "metric": resolve_training_monitor(track, options.monitor),
                 "selection_split": "dev",
             }
             for track in tracks
@@ -631,7 +693,11 @@ def train_english(options: EnglishTrainingOptions) -> Path:
         save_summary()
         try:
             path = _train_one(
-                replace(options, track=track),
+                replace(
+                    options,
+                    track=track,
+                    threshold=None if track == "b" else options.threshold,
+                ),
                 datasets[track],
                 output_dir=destination,
                 run_id=track,
@@ -642,7 +708,7 @@ def train_english(options: EnglishTrainingOptions) -> Path:
             entry.update(
                 status="completed",
                 run=track,
-                development_score=metrics[f"eval_{_monitor(track)}"],
+                development_score=metrics[f"eval_{entry['metric']}"],
                 resources=metadata["resources"],
             )
             if not options.skip_test:

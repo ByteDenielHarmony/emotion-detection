@@ -24,6 +24,9 @@ from transformers.trainer_callback import TrainerCallback
 from emotion_detection.datasets.sources import ENGLISH_LABELS
 from emotion_detection.evaluation.development import DevelopmentLog
 from emotion_detection.models.english import (
+    DEFAULT_EARLY_STOPPING_MIN_DELTA,
+    DEFAULT_EARLY_STOPPING_PATIENCE,
+    apply_training_overrides,
     available_english_models,
     register_english_model,
 )
@@ -33,6 +36,7 @@ from emotion_detection.reference_baselines.data import (
     validate_partition_separation,
 )
 from emotion_detection.reference_baselines.tasks import BinaryEmotionTask
+from emotion_detection.reference_baselines.training import validate_training_control
 from emotion_detection.reference_baselines.transformer import (
     DEFAULT_MODERNBERT_NAME,
     MODEL_REVISIONS,
@@ -62,11 +66,14 @@ def build_modernbert(options, dataset):
         raise ValueError(
             "modernbert requires the English anger, fear, joy, sadness, surprise schema"
         )
-    return ModernBertTrackA(
+    model = ModernBertTrackA(
         label_names=dataset.label_names,
         device=options.device,
         seed=options.seed,
+        max_length=options.max_length,
+        local_files_only=options.local_files_only,
     )
+    return apply_training_overrides(model, options)
 
 
 def _load_modernbert(
@@ -135,8 +142,8 @@ class ModernBertTrackA:
     batch_size = 2
     gradient_accumulation_steps = 4
     threshold = 0.5
-    early_stopping_patience = 3
-    early_stopping_min_delta = 0.001
+    early_stopping_patience = DEFAULT_EARLY_STOPPING_PATIENCE
+    early_stopping_min_delta = DEFAULT_EARLY_STOPPING_MIN_DELTA
     gradient_checkpointing = True
 
     def __init__(
@@ -194,8 +201,9 @@ class ModernBertTrackA:
             validation_data, pd.DataFrame
         ):
             raise TypeError("Expected already-loaded pandas DataFrames")
-        if monitor not in {"macro_f1", "loss"}:
-            raise ValueError("monitor must be 'macro_f1' or 'loss' for Track A")
+        validate_training_control(
+            monitor, self.early_stopping_patience, self.early_stopping_min_delta
+        )
         if not math.isfinite(epochs) or epochs <= 0:
             raise ValueError("epochs must be positive and finite")
         if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
@@ -360,10 +368,14 @@ class ModernBertTrackA:
             report_to="none",
             logging_strategy="epoch",
         )
-        early_stopping = EarlyStoppingCallback(
-            early_stopping_patience=self.early_stopping_patience,
-            early_stopping_threshold=self.early_stopping_min_delta,
-        )
+        callbacks = [reporting]
+        early_stopping = None
+        if self.early_stopping_patience is not None:
+            early_stopping = EarlyStoppingCallback(
+                early_stopping_patience=self.early_stopping_patience,
+                early_stopping_threshold=self.early_stopping_min_delta,
+            )
+            callbacks.insert(0, early_stopping)
         trainer = ReferenceTrainer(
             model=self.model,
             args=args,
@@ -374,7 +386,7 @@ class ModernBertTrackA:
             compute_metrics=compute_metrics,
             pos_weights=weights,
             task=self.task,
-            callbacks=[early_stopping, reporting],
+            callbacks=callbacks,
         )
         trainer.train()
         selected = development.select_best()
@@ -385,8 +397,9 @@ class ModernBertTrackA:
         self.model = trainer.model
         self.model.eval()
         stopped_early = (
-            early_stopping.early_stopping_patience_counter
-            >= self.early_stopping_patience
+            early_stopping is not None
+            and early_stopping.early_stopping_patience_counter
+            >= early_stopping.early_stopping_patience
             and trainer.state.global_step < trainer.state.max_steps
         )
         self.metadata["training"].update(
@@ -485,6 +498,8 @@ class ModernBertTrackA:
             weights, dtype=torch.float32
         )
         classifier.metadata = metadata
+        classifier.threshold = metadata.get("threshold", cls.threshold)
+        classifier.batch_size = metadata["training"].get("batch_size", cls.batch_size)
         classifier.inference_precision = "fp32" if precision == "no" else precision
         classifier._attn_implementation = attention
         classifier.run_dir = path.parent

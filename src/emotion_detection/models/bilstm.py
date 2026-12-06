@@ -26,12 +26,18 @@ from transformers import AutoTokenizer
 from emotion_detection.datasets.sources import ENGLISH_LABELS
 from emotion_detection.evaluation.development import DevelopmentLog
 from emotion_detection.models.english import (
+    DEFAULT_EARLY_STOPPING_MIN_DELTA,
+    DEFAULT_EARLY_STOPPING_PATIENCE,
+    apply_training_overrides,
     available_english_models,
     register_english_model,
 )
 from emotion_detection.reference_baselines.data import validate_partition_separation
 from emotion_detection.reference_baselines.tasks import BinaryEmotionTask
-from emotion_detection.reference_baselines.training import whole_epoch_count
+from emotion_detection.reference_baselines.training import (
+    validate_training_control,
+    whole_epoch_count,
+)
 from emotion_detection.reference_baselines.transformer import (
     DEFAULT_MODERNBERT_NAME,
     MODEL_REVISIONS,
@@ -65,12 +71,15 @@ def build_bilstm(options, dataset):
         raise ValueError(
             "bilstm requires the English anger, fear, joy, sadness, surprise schema"
         )
-    return BiLstmTrackA(
+    model = BiLstmTrackA(
         label_names=dataset.label_names,
         device=options.device,
         seed=options.seed,
+        max_length=options.max_length,
         tokenizer=options.bilstm_tokenizer or "regex",
+        local_files_only=options.local_files_only,
     )
+    return apply_training_overrides(model, options)
 
 
 def validate_bilstm_tokenizer(name: str) -> None:
@@ -212,8 +221,8 @@ class BiLstmTrackA:
     min_frequency = 2
     max_vocab_size = 30000
     threshold = 0.5
-    early_stopping_patience = 3
-    early_stopping_min_delta = 0.001
+    early_stopping_patience = DEFAULT_EARLY_STOPPING_PATIENCE
+    early_stopping_min_delta = DEFAULT_EARLY_STOPPING_MIN_DELTA
     max_grad_norm = 1.0
 
     def __init__(
@@ -224,6 +233,7 @@ class BiLstmTrackA:
         seed=42,
         max_length=256,
         tokenizer="regex",
+        local_files_only=False,
     ):
         if tuple(label_names) != ENGLISH_LABELS:
             raise ValueError(
@@ -237,6 +247,7 @@ class BiLstmTrackA:
         self.seed = seed
         self.max_length = max_length
         self.tokenizer_name = tokenizer
+        self.local_files_only = local_files_only
         self._subword_tokenizer = None
         self.task = BinaryEmotionTask()
         self.model = None
@@ -269,8 +280,9 @@ class BiLstmTrackA:
             validation_data, pd.DataFrame
         ):
             raise TypeError("Expected already-loaded pandas DataFrames")
-        if monitor not in {"macro_f1", "loss"}:
-            raise ValueError("monitor must be 'macro_f1' or 'loss' for Track A")
+        validate_training_control(
+            monitor, self.early_stopping_patience, self.early_stopping_min_delta
+        )
         epoch_count = whole_epoch_count(epochs)
         if not isinstance(run_id, str) or not _RUN_ID.fullmatch(run_id):
             raise ValueError("run_id must be a simple name, not a path")
@@ -297,6 +309,7 @@ class BiLstmTrackA:
                 DEFAULT_MODERNBERT_NAME,
                 revision=_MODERNBERT_TOKENIZER_REVISION,
                 use_fast=True,
+                local_files_only=self.local_files_only,
             )
         run_dir.mkdir(parents=True, exist_ok=False)
         self.run_dir = run_dir
@@ -436,7 +449,7 @@ class BiLstmTrackA:
             encoding="utf-8",
         )
 
-        best_metric = -math.inf if monitor != "loss" else math.inf
+        best_score = -math.inf
         patience_left = self.early_stopping_patience
         stopped_early = False
         for epoch in range(1, epoch_count + 1):
@@ -465,20 +478,17 @@ class BiLstmTrackA:
                 global_step=epoch,
             )
             metric_value = record["metrics"][monitor]
-            improved = (
-                metric_value < best_metric - self.early_stopping_min_delta
-                if monitor == "loss"
-                else metric_value > best_metric + self.early_stopping_min_delta
-            )
-            if improved:
-                best_metric = metric_value
-                patience_left = self.early_stopping_patience
-            else:
-                patience_left -= 1
+            score = -metric_value if monitor == "loss" else metric_value
+            if patience_left is not None:
+                if score - best_score > self.early_stopping_min_delta:
+                    patience_left = self.early_stopping_patience
+                else:
+                    patience_left -= 1
+                best_score = max(best_score, score)
             epoch_dir = training_dir / f"checkpoint-{epoch}"
             epoch_dir.mkdir()
             self._write_weights(epoch_dir / "model.pt")
-            if patience_left <= 0:
+            if patience_left == 0 and epoch < epoch_count:
                 stopped_early = True
                 break
 
@@ -626,6 +636,7 @@ class BiLstmTrackA:
                 path / "tokenizer", local_files_only=True, use_fast=True
             )
         classifier.metadata = metadata
+        classifier.batch_size = metadata["training"].get("batch_size", cls.batch_size)
         classifier.positive_class_weights = torch.tensor(weights, dtype=torch.float32)
         classifier.inference_precision = "fp32"
         classifier._load_weights(path / "model.pt", device=resolved)

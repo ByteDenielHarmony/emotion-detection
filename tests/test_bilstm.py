@@ -173,6 +173,7 @@ def test_cli_bilstm_modernbert_tokenizer_uses_compact_vocab_and_loads_locally(
         tokenizer_calls.append((path, kwargs))
         if path == DEFAULT_MODERNBERT_NAME:
             assert kwargs["revision"] == revision
+            assert kwargs["local_files_only"]
             return load_tokenizer(source, local_files_only=True)
         assert kwargs["local_files_only"]
         return load_tokenizer(path, **kwargs)
@@ -191,6 +192,7 @@ def test_cli_bilstm_modernbert_tokenizer_uses_compact_vocab_and_loads_locally(
         "1",
         "--device",
         "cpu",
+        "--local-files-only",
         "--skip-test",
         "--run-id",
         "bpe",
@@ -259,12 +261,28 @@ def test_train_english_wires_bilstm(tmp_path, monkeypatch):
             seed=0,
             run_id="wired-bilstm",
             skip_test=True,
+            monitor="loss",
+            batch_size=3,
+            learning_rate=0.002,
+            threshold=0.4,
+            max_length=12,
+            no_early_stopping=True,
         )
     )
     assert (run / "validation_report.json").is_file()
     assert not list(run.glob("test_*"))
+    saved = BiLstmTrackA.load(run / "checkpoint", device="cpu")
+    assert saved.max_length == 12
+    assert saved.threshold == 0.4
+    assert saved.batch_size == 3
+    assert saved.metadata["training"]["learning_rate"] == 0.002
+    assert saved.metadata["training"]["early_stopping_patience"] is None
+    assert saved.metadata["training"]["epochs_completed"] == 2
     report = evaluate_english_run(run, project_root=tmp_path, device="cpu")
     assert "macro_f1" in report["metrics"]
+    assert report["monitor"] == "loss"
+    assert report["direction"] == "minimize"
+    assert report["threshold"] == 0.4
     with pytest.raises(FileExistsError, match="already exist"):
         evaluate_english_run(run, project_root=tmp_path, device="cpu")
 
@@ -297,5 +315,34 @@ def test_bilstm_rejects_fractional_epochs_before_data_load(tmp_path):
         train_english(
             EnglishTrainingOptions(
                 model="bilstm", track="a", project_root=tmp_path, epochs=1.5
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "error"),
+    [
+        ({"monitor": "pearson"}, "monitor must be"),
+        ({"no_early_stopping": True, "early_stopping_min_delta": 0.1}, "min-delta"),
+        ({"enrichment": "goemotions", "enriched_data": "webis"}, "Choose either"),
+    ],
+)
+def test_invalid_training_options_fail_before_preparing_data(
+    tmp_path, monkeypatch, overrides, error
+):
+    ensure_bilstm_registered()
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Invalid training options must not prepare data")
+
+    monkeypatch.setattr("emotion_detection.datasets.prepare_reference_dataset", forbidden)
+    with pytest.raises(ValueError, match=error):
+        train_english(
+            EnglishTrainingOptions(
+                model="bilstm",
+                track="a",
+                project_root=tmp_path,
+                prepare_data=True,
+                **overrides,
             )
         )

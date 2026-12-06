@@ -18,6 +18,7 @@ from transformers import (
     PreTrainedTokenizerFast,
 )
 
+from emotion_detection.cli import main
 from emotion_detection.datasets.reference_types import (
     ReferenceDataset,
     prepared_fingerprint,
@@ -250,6 +251,8 @@ def test_fit_selects_best_development_epoch_and_predicts(
 def test_train_english_wires_modernbert_with_local_weights(
     tmp_path, tiny_checkpoint, monkeypatch
 ):
+    from emotion_detection.models import modernbert
+
     data = english_frames()
 
     def load(track, language="eng", **kwargs):
@@ -260,39 +263,36 @@ def test_train_english_wires_modernbert_with_local_weights(
     monkeypatch.setattr(
         "emotion_detection.datasets.load_prepared_reference_dataset", load
     )
-    monkeypatch.setattr(ModernBertTrackA, "early_stopping_patience", 5)
-    unregister_english_model("modernbert")
-    from emotion_detection.models.english import register_english_model
+    load_checkpoint = modernbert._load_modernbert
 
-    register_english_model(
-        "modernbert",
-        lambda options, dataset: ModernBertTrackA(
-            label_names=dataset.label_names,
-            model_name=str(tiny_checkpoint),
-            revision=None,
-            device=options.device,
-            seed=options.seed,
-            local_files_only=True,
-            max_length=16,
-            mixed_precision="no",
-        ),
-        tracks=("a",),
-    )
-    run = train_english(
-        EnglishTrainingOptions(
-            model="modernbert",
-            project_root=tmp_path,
-            track="a",
-            device="cpu",
-            epochs=2,
-            seed=0,
-            run_id="wired-modernbert",
-            skip_test=True,
-        )
-    )
-    assert (run / "validation_report.json").is_file()
-    assert (run / "checkpoint").is_dir()
+    def load_local_checkpoint(name, labels, *, revision, seed, local_files_only):
+        assert name == modernbert.DEFAULT_CHECKPOINT
+        assert local_files_only
+        return load_checkpoint(str(tiny_checkpoint), labels, seed=seed, local_files_only=True)
+
+    monkeypatch.setattr(modernbert, "_load_modernbert", load_local_checkpoint)
+    unregister_english_model("modernbert")
+    assert main(
+        [
+            "train", "english", "--model", "modernbert", "--track", "a",
+            "--device", "cpu", "--local-files-only", "--project-root", str(tmp_path),
+            "--epochs", "2", "--seed", "0", "--run-id", "wired-modernbert", "--skip-test",
+            "--monitor", "loss", "--batch-size", "3", "--max-length", "16",
+            "--learning-rate", "0.002", "--threshold", "0.25",
+            "--early-stopping-patience", "2", "--early-stopping-min-delta", "0.02",
+        ]
+    ) == 0
+    run = tmp_path / "output/runs/wired-modernbert"
     assert not list(run.glob("test_*"))
+    restored = ModernBertTrackA.load(run / "checkpoint", device="cpu")
+    assert restored.threshold == 0.25
+    assert restored.batch_size == 3
+    assert restored.max_length == 16
+    training = restored.metadata["training"]
+    assert training["monitor"] == "loss"
+    assert training["learning_rate"] == 0.002
+    assert training["early_stopping_patience"] == 2
+    assert training["early_stopping_min_delta"] == 0.02
 
 
 def test_modernbert_rejects_track_b_before_data_load(tmp_path, monkeypatch):

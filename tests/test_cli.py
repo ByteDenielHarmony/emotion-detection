@@ -693,11 +693,12 @@ def test_training_missing_data_never_initializes_pretrained_weights(
 def test_prepare_data_training_flag_orders_stages(
     local_reference, monkeypatch, skip_test
 ):
+    from emotion_detection import datasets
     from emotion_detection.experiments import reference as experiment
 
     calls = []
-    prepare = experiment.prepare_reference_dataset
-    load = experiment.load_prepared_reference_dataset
+    prepare = datasets.prepare_reference_dataset
+    load = datasets.load_prepared_reference_dataset
 
     def prepare_data(*args, **kwargs):
         calls.append("prepare")
@@ -725,8 +726,8 @@ def test_prepare_data_training_flag_orders_stages(
         assert test["source_split"].eq("test").all()
 
     monkeypatch.setattr(experiment, "TrackAClassifier", Model)
-    monkeypatch.setattr(experiment, "prepare_reference_dataset", prepare_data)
-    monkeypatch.setattr(experiment, "load_prepared_reference_dataset", load_data)
+    monkeypatch.setattr(datasets, "prepare_reference_dataset", prepare_data)
+    monkeypatch.setattr(datasets, "load_prepared_reference_dataset", load_data)
     monkeypatch.setattr(experiment, "evaluate_reference_test", evaluate)
     assert (
         main(

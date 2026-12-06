@@ -4,8 +4,11 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
+from emotion_detection.cli import main
 from emotion_detection.datasets import goemotions
+from emotion_detection.datasets.english import load_prepared_english_track_a
 from emotion_detection.datasets.goemotions import (
     GOEMOTIONS_LABELS,
     filter_mapped_examples,
@@ -19,9 +22,10 @@ from emotion_detection.datasets.goemotions import (
 )
 from emotion_detection.datasets.reference_types import (
     ReferenceDataset,
+    ReferencePreparationError,
     prepared_fingerprint,
 )
-from emotion_detection.datasets.sources import ENGLISH_LABELS
+from emotion_detection.datasets.sources import DEFAULT_RELEASE, ENGLISH_LABELS
 
 
 def _label_ids(*names):
@@ -193,3 +197,30 @@ def test_prepare_and_load_enrichment_offline(tmp_path, monkeypatch):
     )
     assert meta["preparation_variant"] == goemotions.PREPARATION_VARIANT
     assert "anger" in meta["mapping"]["groups"]
+
+    reference = fake_reference()
+    monkeypatch.setattr(
+        "emotion_detection.datasets.load_prepared_reference_dataset",
+        lambda *args, **kwargs: reference,
+    )
+
+    def train(options, dataset):
+        assert options.skip_test
+        pd.testing.assert_frame_equal(dataset.train, loaded.train)
+        assert dataset.dev is reference.dev
+        assert dataset.test is reference.test
+        return tmp_path / "run"
+
+    monkeypatch.setattr("emotion_detection.experiments.reference._train_one", train)
+    assert main(
+        [
+            "train", "reference", "--track", "a", "--device", "cpu",
+            "--enrichment", "goemotions", "--project-root", str(tmp_path), "--skip-test",
+        ]
+    ) == 0
+
+    reference.metadata["prepared_fingerprints"]["train"] = "changed-semeval-train"
+    with pytest.raises(ReferencePreparationError, match="does not match the SemEval splits"):
+        load_prepared_english_track_a(
+            project_root=tmp_path, release=DEFAULT_RELEASE, enrichment="goemotions"
+        )

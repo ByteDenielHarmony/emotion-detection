@@ -36,9 +36,7 @@ def base(tmp_path, monkeypatch):
         return dataset
 
     monkeypatch.setattr(webis, 'load_prepared_reference_dataset', load)
-    monkeypatch.setattr(
-        'emotion_detection.experiments.reference.load_prepared_reference_dataset', load
-    )
+    monkeypatch.setattr('emotion_detection.datasets.load_prepared_reference_dataset', load)
     return dataset
 
 
@@ -137,6 +135,34 @@ def test_training_cli_appends_all_resolved_rows_only_with_flag(
         'train': prepared_fingerprint(train),
     }
 
+    assert main(
+        [
+            'train',
+            'english',
+            '--model',
+            'bilstm',
+            '--track',
+            'a',
+            '--device',
+            'cpu',
+            '--epochs',
+            '1',
+            '--skip-test',
+            '--project-root',
+            str(tmp_path),
+            '--run-id',
+            'bilstm-webis',
+            '--enriched-data',
+            str(artifact),
+        ]
+    ) == 0
+    saved = json.loads(
+        (tmp_path / 'output/runs/bilstm-webis/metadata.json').read_text(encoding='utf-8')
+    )
+    assert saved['data']['provenance'] == metadata
+    assert saved['data']['train_rows'] == len(train)
+    assert saved['tokenization']['scheme'] == 'lowercase-regex-alnum'
+
 
 @pytest.mark.parametrize(
     'options',
@@ -146,9 +172,7 @@ def test_enrichment_requires_english_track_a(tmp_path, monkeypatch, capsys, opti
     def forbidden(*args, **kwargs):
         pytest.fail('Unsupported enrichment must fail before dataset preparation')
 
-    monkeypatch.setattr(
-        'emotion_detection.experiments.reference.prepare_reference_dataset', forbidden
-    )
+    monkeypatch.setattr('emotion_detection.datasets.prepare_reference_dataset', forbidden)
     assert (
         main(
             [

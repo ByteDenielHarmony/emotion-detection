@@ -16,6 +16,12 @@ from emotion_detection.datasets import (
     prepare_reference_dataset,
 )
 from emotion_detection.datasets.acquisition import AcquisitionError
+from emotion_detection.datasets.english import (
+    load_prepared_english_track_a,
+    prepare_english_track_a,
+    validate_english_enrichment,
+)
+from emotion_detection.datasets.goemotions import DEFAULT_MAX_EXAMPLES
 from emotion_detection.datasets.sources import DEFAULT_RELEASE, get_reference_sources
 from emotion_detection.evaluation.reference import evaluate_reference_test
 from emotion_detection.reference_baselines import (
@@ -23,7 +29,9 @@ from emotion_detection.reference_baselines import (
     TrackBClassifier,
     TrackCClassifier,
 )
+from emotion_detection.reference_baselines.tasks import task_for_track
 from emotion_detection.reference_baselines.training import (
+    resolve_training_monitor,
     validate_crosslingual_checkpoint,
     validate_training_control,
 )
@@ -64,11 +72,12 @@ class ReferenceTrainingOptions:
     skip_test: bool = False
     protocol: str | None = None
     enriched_data: Path | None = None
+    enrichment: str | None = None
+    enrichment_max_examples: int = DEFAULT_MAX_EXAMPLES
 
 
 def _monitor(options):
-    primary = "pearson" if options.track == "b" else "macro_f1"
-    return primary if options.monitor == "auto" else options.monitor
+    return resolve_training_monitor(options.track, options.monitor)
 
 
 def _protocol(options):
@@ -121,7 +130,7 @@ def _validate_options(options):
         _monitor(options),
         options.early_stopping_patience,
         options.early_stopping_min_delta,
-        primary_metric="pearson" if options.track == "b" else "macro_f1",
+        primary_metric=task_for_track(options.track).primary_metric,
     )
     root = Path(options.project_root).resolve()
     for name in ("epochs", "learning_rate"):
@@ -190,8 +199,12 @@ def train_reference(options: ReferenceTrainingOptions) -> Path:
     """Preflight all selected tracks, then run independent models sequentially."""
     if options.track not in {"all", "a", "b", "c"}:
         raise ValueError("Select track all, a, b, or c")
-    if options.enriched_data is not None and (options.track, options.language) != ("a", "eng"):
-        raise ValueError("--enriched-data requires --track a --language eng")
+    validate_english_enrichment(
+        options.track,
+        options.language,
+        enrichment=options.enrichment,
+        enriched_data=options.enriched_data,
+    )
     if options.protocol is not None and options.track not in {"all", "c"}:
         raise ValueError("--protocol applies only to Track C")
     if options.threshold is not None and options.track == "b":
@@ -203,31 +216,46 @@ def train_reference(options: ReferenceTrainingOptions) -> Path:
     # All acquisitions/readiness checks happen before the first model is loaded.
     if options.prepare_data:
         for choice in selected:
+            interactive = False if choice.non_interactive else None
+            if (choice.track, choice.language) == ("a", "eng"):
+                prepare_english_track_a(
+                    project_root=choice.project_root,
+                    release=choice.release,
+                    interactive=interactive,
+                    enrichment=choice.enrichment,
+                    max_examples=choice.enrichment_max_examples,
+                    seed=choice.seed,
+                )
+                continue
             try:
                 prepare_reference_dataset(
                     choice.track,
                     choice.language,
                     release=choice.release,
                     project_root=choice.project_root,
-                    interactive=False if choice.non_interactive else None,
+                    interactive=interactive,
                     **_protocol(choice),
                 )
             except AcquisitionError as error:
                 raise RuntimeError(str(error)) from error
-    datasets = {
-        choice.track: load_prepared_reference_dataset(
-            choice.track,
-            choice.language,
-            release=choice.release,
-            project_root=choice.project_root,
-            **_protocol(choice),
-        )
-        for choice in selected
-    }
-    if options.enriched_data is not None:
-        from emotion_detection.datasets.webis_enrichment import append_webis_enrichment
-
-        datasets["a"] = append_webis_enrichment(datasets["a"], options.enriched_data)
+    datasets = {}
+    for choice in selected:
+        if (choice.track, choice.language) == ("a", "eng"):
+            data = load_prepared_english_track_a(
+                project_root=choice.project_root,
+                release=choice.release,
+                enrichment=choice.enrichment,
+                enriched_data=choice.enriched_data,
+            )
+        else:
+            data = load_prepared_reference_dataset(
+                choice.track,
+                choice.language,
+                release=choice.release,
+                project_root=choice.project_root,
+                **_protocol(choice),
+            )
+        datasets[choice.track] = data
     for choice in selected:
         data = datasets[choice.track]
         if choice.track == "c":

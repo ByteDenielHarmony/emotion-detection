@@ -6,8 +6,29 @@ already loaded data and must not download or prepare datasets itself.
 
 import re
 
+DEFAULT_EARLY_STOPPING_PATIENCE = 3
+DEFAULT_EARLY_STOPPING_MIN_DELTA = 0.001
+
 _FACTORIES = {}
 _TRACKS = {}
+
+
+def apply_training_overrides(model, options):
+    """Apply explicit recipe overrides to a new built-in English classifier."""
+    for name in (
+        "learning_rate",
+        "batch_size",
+        "threshold",
+        "early_stopping_patience",
+        "early_stopping_min_delta",
+    ):
+        value = getattr(options, name)
+        if value is not None:
+            setattr(model, name, value)
+    if options.no_early_stopping:
+        model.early_stopping_patience = None
+        model.early_stopping_min_delta = 0.0
+    return model
 
 
 def available_english_models():
