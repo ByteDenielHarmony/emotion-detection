@@ -8,11 +8,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from emotion_detection.cli import main
 from emotion_detection.datasets.reference_types import prepared_fingerprint
 from emotion_detection.datasets.sources import ENGLISH_LABELS
 from emotion_detection.experiments.ensemble import (
     EnglishEnsembleOptions,
+    EnsembleMember,
     _ensemble_variants,
+    _load_member_model,
     align_probability_tables,
     anger_error_overlap,
     average_probabilities,
@@ -184,6 +187,8 @@ def ensemble_inputs(tmp_path, monkeypatch):
             calls.append((member.kind, frame["id"].tolist()))
             if member.kind == "bilstm":
                 values = np.full((len(frame), len(ENGLISH_LABELS)), 0.4)
+                if frame["id"].iloc[0] == "003":
+                    values = 0.6 + 0.3 * frame[list(ENGLISH_LABELS)].to_numpy()
             else:
                 values = 0.1 + 0.8 * frame[list(ENGLISH_LABELS)].to_numpy()
             return _probs(frame["id"].tolist(), values.astype(np.float32))
@@ -328,4 +333,113 @@ def test_ensemble_requires_xlm_roberta_in_xlm_slot(ensemble_inputs):
         run_english_ensemble(
             replace(options, xlm_roberta_checkpoint=paths["modernbert"])
         )
+    assert calls == []
+
+
+@pytest.mark.parametrize("split", ["dev", "test"])
+def test_cli_checkpoints_build_fixed_ensemble(ensemble_inputs, split):
+    options, paths, calls = ensemble_inputs
+    metadata_path = paths["modernbert"] / "metadata.json"
+    metadata_path.write_text(json.dumps({"track": "a", "label_names": ENGLISH_LABELS}))
+    root = options.project_root
+    run = root / "output/runs/fixed"
+    args = [
+        "ensemble",
+        "english",
+        "--project-root",
+        str(root),
+        "--xlm-roberta-checkpoint",
+        str(paths["xlm-roberta"]),
+        "--modernbert-checkpoint",
+        str(paths["modernbert"]),
+        "--bilstm-checkpoint",
+        str(paths["bilstm"]),
+        "--split",
+        split,
+        "--device",
+        "cpu",
+        "--run-id",
+        run.name,
+    ]
+    assert main(args) == 0
+
+    kinds = ["xlm-roberta", "modernbert", "bilstm"]
+    comparison = json.loads((run / "comparison.json").read_text())
+    assert comparison["selected"]["members"] == kinds
+    assert comparison["ensembles"]["xlm-roberta+modernbert"]["macro_f1"] == 1
+    expected_dev = [(kind, ["001", "002"]) for kind in kinds]
+    expected_test = [(kind, ["003", "004"]) for kind in kinds]
+    if split == "dev":
+        assert calls == expected_dev
+        assert not (run / "test_report.json").exists()
+        calls.clear()
+        args = [
+            "evaluate",
+            "ensemble",
+            "--project-root",
+            str(root),
+            "--run-dir",
+            str(run),
+            "--device",
+            "cpu",
+        ]
+        assert main(args) == 0
+        assert calls == expected_test
+    else:
+        assert calls == expected_dev + expected_test
+
+    report = json.loads((run / "test_report.json").read_text())
+    assert report["members"] == kinds
+    assert report["threshold"] == comparison["selected"]["threshold"]
+    bilstm = report["individuals"]["bilstm"]
+    assert bilstm["threshold"] == comparison["individuals"]["bilstm"]["threshold"]
+    assert bilstm["metrics"]["macro_f1"] == pytest.approx(2 / 3)
+
+    tables = [
+        pd.read_csv(run / "probabilities" / f"{kind}_test.csv", dtype={"id": str})
+        for kind in kinds
+    ]
+    saved = pd.read_csv(run / "test_probabilities.csv", dtype={"id": str})
+    assert saved["id"].tolist() == ["003", "004"]
+    np.testing.assert_allclose(
+        saved[list(ENGLISH_LABELS)],
+        np.mean([table[list(ENGLISH_LABELS)] for table in tables], axis=0),
+    )
+
+
+def test_direct_checkpoints_require_all_three(ensemble_inputs):
+    options, paths, calls = ensemble_inputs
+    with pytest.raises(ValueError, match="all three checkpoint flags"):
+        run_english_ensemble(
+            replace(
+                options, modernbert_run=None, modernbert_checkpoint=paths["modernbert"]
+            )
+        )
+    assert calls == []
+
+
+def test_reference_modernbert_dispatches_to_reference_loader(tmp_path, monkeypatch):
+    (tmp_path / "metadata.json").write_text(json.dumps({"track": "a"}))
+    model = object()
+
+    def load(checkpoint, *, device):
+        assert checkpoint == tmp_path
+        assert device == "cpu"
+        return model
+
+    monkeypatch.setattr(
+        "emotion_detection.reference_baselines.load_reference_model", load
+    )
+    member = EnsembleMember("modernbert", tmp_path, "modernbert")
+    assert _load_member_model(member, device="cpu") is model
+
+
+def test_ensemble_rejects_mismatched_checkpoint_split(ensemble_inputs):
+    options, paths, calls = ensemble_inputs
+    path = paths["xlm-roberta"] / "metadata.json"
+    metadata = json.loads(path.read_text())
+    metadata["data"] = {"provenance": {"prepared_fingerprints": {"dev": "different"}}}
+    path.write_text(json.dumps(metadata))
+    with pytest.raises(ValueError, match="different dev split"):
+        run_english_ensemble(options)
     assert calls == []

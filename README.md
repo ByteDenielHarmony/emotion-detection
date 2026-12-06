@@ -403,26 +403,34 @@ peak GPU memory when CUDA is available.
 ### English Track A probability ensemble
 
 Average aligned per-emotion sigmoid probabilities from exported checkpoints.
-Thresholds are chosen on the development split only. The baseline uses
-ModernBERT and, when supplied, XLM-RoBERTa. BiLSTM is kept only if adding it
-strictly improves development macro-F1.
+Pass three checkpoint directories to keep XLM-RoBERTa, ModernBERT, and BiLSTM in
+the ensemble at equal weight. Both `train reference` and `train english`
+ModernBERT exports are supported. Each model is loaded in sequence. One shared
+ensemble threshold is chosen on development macro-F1; the development report
+also compares the three-model ensemble with the XLM-RoBERTa + ModernBERT pair.
 
 ```bash
-# ModernBERT ± BiLSTM (no RoBERTa checkpoint required)
 uv run --locked emotion ensemble english \
-  --modernbert-run output/runs/modernbert-a-20261203-dev \
-  --bilstm-run output/runs/bilstm-a-20261203-dev \
-  --device auto \
-  --run-id ensemble-a-dev
-
-# Optional: include Stage 1 XLM-RoBERTa when its Track A checkpoint exists
-uv run --locked emotion ensemble english \
-  --xlm-roberta-checkpoint output/runs/<stage1-suite>/a/checkpoint \
-  --modernbert-run output/runs/modernbert-a-20261203-dev \
-  --bilstm-run output/runs/bilstm-a-20261203-dev \
-  --device auto \
-  --run-id ensemble-a-dev
+  --xlm-roberta-checkpoint output/runs/track-a-webis-rounds-01-02/checkpoint \
+  --modernbert-checkpoint output/runs/modernbert-a-webis-rounds-01-02/checkpoint \
+  --bilstm-checkpoint output/runs/bilstm-a-webis/checkpoint \
+  --split dev --device auto --run-id ensemble-a-webis
 ```
+
+For a SemEval-only counterpart, pass the three unenriched checkpoints and a new
+run ID. `--split dev` is the default. Use `--split test` to save the development
+selection and then automatically score the test split once. To score an
+already saved development run on test, use:
+
+```bash
+uv run --locked emotion evaluate ensemble --run-dir output/runs/ensemble-a-webis --device auto
+```
+
+In `output/runs/<run-id>/`, member probabilities go to
+`probabilities/{member}_{split}.csv` and aligned ensemble averages go to
+`dev_probabilities.csv` or `test_probabilities.csv`. The run also saves
+predictions, metrics, and a development anger error-overlap report. Test reports
+include each selected member's metrics at its own development-selected threshold.
 
 To reuse development probabilities, pass a previous run's `probabilities/`
 directory via `--probabilities-dir`. Keep each `{member}_dev.csv` with its
@@ -431,13 +439,9 @@ CSV-only caches or missing checkpoints can be used for development comparisons.
 If a selected member is unverified, rerun ensemble selection from the exported
 checkpoints before held-out evaluation.
 
-This writes development probabilities, predictions, threshold comparison,
-and an anger error-overlap report. It does not score the held-out test set.
-After inspecting development results:
-
-```bash
-uv run --locked emotion evaluate ensemble --run-dir output/runs/ensemble-a-dev --device auto
-```
+The existing `--modernbert-run` and `--bilstm-run` flags still allow development
+selection of members: XLM-RoBERTa is optional, and BiLSTM is kept only if it
+strictly improves development macro-F1.
 
 ### Evaluate a saved English run
 

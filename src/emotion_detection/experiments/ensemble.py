@@ -39,14 +39,17 @@ class EnsembleMember:
 @dataclass(frozen=True)
 class EnglishEnsembleOptions:
     project_root: Path
-    modernbert_run: Path
-    bilstm_run: Path
+    modernbert_run: Path | None = None
+    bilstm_run: Path | None = None
     xlm_roberta_checkpoint: Path | None = None
     device: str = "auto"
     release: str = DEFAULT_RELEASE
     run_id: str | None = None
     threshold_grid: tuple[float, ...] = _THRESHOLD_GRID
     probabilities_dir: Path | None = None
+    modernbert_checkpoint: Path | None = None
+    bilstm_checkpoint: Path | None = None
+    split: str = "dev"
 
 
 def _resolve(path: Path, root: Path) -> Path:
@@ -76,8 +79,10 @@ def _file_fingerprint(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def _checkpoint_fingerprint(member: EnsembleMember) -> str | None:
-    """Validate the member family and fingerprint a complete local export."""
+def _checkpoint_fingerprint(
+    member: EnsembleMember, *, data_fingerprints: dict
+) -> str | None:
+    """Validate a member against the evaluation splits and hash its local export."""
     checkpoint = member.checkpoint
     metadata_path = checkpoint / "metadata.json"
     if not metadata_path.is_file():
@@ -88,17 +93,40 @@ def _checkpoint_fingerprint(member: EnsembleMember) -> str | None:
         or tuple(metadata.get("label_names", ())) != ENGLISH_LABELS
     ):
         raise ValueError(f"{member.name} requires an English Track A checkpoint")
-    if member.kind == "xlm-roberta":
+    if member.kind != "bilstm":
         config_path = checkpoint / "config.json"
         if not config_path.is_file():
             return None
         model_type = _read_json(config_path).get("model_type")
-        if model_type not in {"xlm-roberta", "xlm-roberta-xl"}:
-            raise ValueError("The XLM-RoBERTa member requires an XLM-RoBERTa checkpoint")
-    elif (
-        metadata.get("experiment") != "english" or metadata.get("model") != member.kind
-    ):
-        raise ValueError(f"Expected an English {member.kind} checkpoint")
+        xlm_roberta_types = {"xlm-roberta", "xlm-roberta-xl"}
+        if member.kind == "xlm-roberta" and model_type not in xlm_roberta_types:
+            raise ValueError(
+                "The XLM-RoBERTa member requires an XLM-RoBERTa checkpoint"
+            )
+        if member.kind == "modernbert" and (
+            model_type != "modernbert"
+            or (
+                metadata.get("experiment") is not None
+                and (metadata.get("experiment"), metadata.get("model"))
+                != ("english", "modernbert")
+            )
+        ):
+            raise ValueError("Expected an English Track A ModernBERT checkpoint")
+    elif (metadata.get("experiment"), metadata.get("model")) != ("english", "bilstm"):
+        raise ValueError("Expected an English bilstm checkpoint")
+
+    recorded_fingerprints = (
+        metadata.get("data", {}).get("provenance", {}).get("prepared_fingerprints", {})
+    )
+    for split in ("dev", "test"):
+        if (
+            split in recorded_fingerprints
+            and split in data_fingerprints
+            and recorded_fingerprints[split] != data_fingerprints[split]
+        ):
+            raise ValueError(
+                f"{member.name} checkpoint was prepared against a different {split} split"
+            )
 
     if member.kind == "bilstm":
         if not (checkpoint / "model.pt").is_file():
@@ -130,7 +158,11 @@ def _checkpoint_fingerprint(member: EnsembleMember) -> str | None:
 
 
 def _load_member_model(member: EnsembleMember, *, device: str):
-    if member.kind == "xlm-roberta":
+    is_reference = member.kind == "xlm-roberta" or (
+        member.kind == "modernbert"
+        and _read_json(member.checkpoint / "metadata.json").get("experiment") is None
+    )
+    if is_reference:
         from emotion_detection.reference_baselines import load_reference_model
 
         return load_reference_model(member.checkpoint, device=device)
@@ -333,8 +365,28 @@ def anger_error_overlap(
 
 
 def _member_specs(options: EnglishEnsembleOptions, root: Path) -> list[EnsembleMember]:
-    modernbert_run = _resolve(options.modernbert_run, root)
-    bilstm_run = _resolve(options.bilstm_run, root)
+    if (
+        options.modernbert_checkpoint is not None
+        or options.bilstm_checkpoint is not None
+    ):
+        if (
+            options.xlm_roberta_checkpoint is None
+            or options.modernbert_checkpoint is None
+            or options.bilstm_checkpoint is None
+            or options.modernbert_run is not None
+            or options.bilstm_run is not None
+        ):
+            raise ValueError(
+                "Specify all three checkpoint flags together: --xlm-roberta-checkpoint, "
+                "--modernbert-checkpoint, and --bilstm-checkpoint"
+            )
+        modernbert_checkpoint = _resolve(options.modernbert_checkpoint, root)
+        bilstm_checkpoint = _resolve(options.bilstm_checkpoint, root)
+    else:
+        if options.modernbert_run is None or options.bilstm_run is None:
+            raise ValueError("Specify --modernbert-run and --bilstm-run")
+        modernbert_checkpoint = _resolve(options.modernbert_run, root) / "checkpoint"
+        bilstm_checkpoint = _resolve(options.bilstm_run, root) / "checkpoint"
     members = []
     if options.xlm_roberta_checkpoint is not None:
         members.append(
@@ -346,12 +398,8 @@ def _member_specs(options: EnglishEnsembleOptions, root: Path) -> list[EnsembleM
         )
     members.extend(
         [
-            EnsembleMember(
-                "modernbert",
-                modernbert_run / "checkpoint",
-                "modernbert",
-            ),
-            EnsembleMember("bilstm", bilstm_run / "checkpoint", "bilstm"),
+            EnsembleMember("modernbert", modernbert_checkpoint, "modernbert"),
+            EnsembleMember("bilstm", bilstm_checkpoint, "bilstm"),
         ]
     )
     return members
@@ -395,7 +443,19 @@ def _load_prepared_dev(root: Path, release: str):
 
 
 def run_english_ensemble(options: EnglishEnsembleOptions) -> Path:
-    """Fit thresholds on development probabilities only; never score the test set."""
+    """Select on development data and optionally score the frozen ensemble on test."""
+    if options.split not in {"dev", "test"}:
+        raise ValueError("Ensemble split must be dev or test")
+    run_dir = _select_english_ensemble(options)
+    if options.split == "test":
+        evaluate_english_ensemble(
+            run_dir, project_root=options.project_root, device=options.device
+        )
+    return run_dir
+
+
+def _select_english_ensemble(options: EnglishEnsembleOptions) -> Path:
+    """Fit thresholds on development probabilities and save the selected setup."""
     root = Path(options.project_root).resolve()
     run_id = _require_run_id(options.run_id)
     run_dir = root / "output/runs" / run_id
@@ -410,6 +470,7 @@ def run_english_ensemble(options: EnglishEnsembleOptions) -> Path:
     )
     data = _load_prepared_dev(root, options.release)
     dev_fingerprint = prepared_fingerprint(data.dev)
+    data_fingerprints = data.metadata.get("prepared_fingerprints", {})
     targets = BinaryEmotionTask().targets(data.dev, ENGLISH_LABELS)
     tables = {}
     member_sources = {}
@@ -417,7 +478,9 @@ def run_english_ensemble(options: EnglishEnsembleOptions) -> Path:
     individual_predictions = {}
     individual_thresholds = {}
     for member in members:
-        checkpoint_fingerprint = _checkpoint_fingerprint(member)
+        checkpoint_fingerprint = _checkpoint_fingerprint(
+            member, data_fingerprints=data_fingerprints
+        )
         cached = None if cached_dir is None else cached_dir / f"{member.name}_dev.csv"
         if cached is not None and cached.is_file():
             probabilities, verified = _read_probability_cache(
@@ -448,6 +511,7 @@ def run_english_ensemble(options: EnglishEnsembleOptions) -> Path:
         threshold, report = select_threshold(
             probabilities, targets, grid=options.threshold_grid
         )
+        member_sources[member.name]["threshold"] = threshold
         predicted = decode_probabilities(probabilities, threshold)
         individual_thresholds[member.name] = threshold
         individual_reports[member.name] = {
@@ -520,7 +584,10 @@ def run_english_ensemble(options: EnglishEnsembleOptions) -> Path:
         flush=True,
     )
 
-    include_bilstm = mixed_score > base_score
+    fixed_members = options.modernbert_checkpoint is not None
+    if fixed_members:
+        selection_rule = "use all three specified checkpoints with equal weights"
+    include_bilstm = fixed_members or mixed_score > base_score
     if include_bilstm:
         selected_members = with_bilstm
         selected_threshold = mixed_threshold
@@ -660,7 +727,6 @@ def run_english_ensemble(options: EnglishEnsembleOptions) -> Path:
         },
         "notes": [
             "Thresholds were selected on development data only",
-            "Held-out test evaluation was not run by this command",
             *(
                 []
                 if options.xlm_roberta_checkpoint is not None
@@ -760,15 +826,17 @@ def _evaluate_ensemble_test(run, root, *, device, release):
     # Preflight every selected member before running any held-out inference.
     specs = []
     legacy_members = []
+    member_thresholds = {}
     test_paths = {name: f"probabilities/{name}_test.csv" for name in members}
+    for path in ("test_probabilities.csv", *test_paths.values()):
+        if (run / path).exists():
+            raise FileExistsError(f"Final test probabilities already exist: {path}")
     for name in members:
-        if (run / test_paths[name]).exists():
-            raise FileExistsError(f"Final test probabilities already exist for {name}")
         info = metadata.get("members", {}).get(name)
         if not info or info.get("kind") != name:
             raise ValueError(f"Ensemble metadata is missing member {name!r}")
         member = EnsembleMember(name, Path(info["checkpoint"]), info["kind"])
-        current = _checkpoint_fingerprint(member)
+        current = _checkpoint_fingerprint(member, data_fingerprints=fingerprints)
         if current is None:
             raise FileNotFoundError(
                 f"Missing or incomplete selected checkpoint: {member.checkpoint}"
@@ -780,6 +848,8 @@ def _evaluate_ensemble_test(run, root, *, device, release):
                 f"{name} checkpoint does not match the saved ensemble selection"
             )
         specs.append(member)
+        if "threshold" in info:
+            member_thresholds[name] = info["threshold"]
 
     # Legacy runs did not record weight hashes. Verify their saved development
     # probabilities against the current checkpoints without retuning thresholds.
@@ -816,6 +886,17 @@ def _evaluate_ensemble_test(run, root, *, device, release):
     predicted = decode_probabilities(probabilities, threshold)
     targets = BinaryEmotionTask().targets(data.test, ENGLISH_LABELS)
     report = multilabel_diagnostics(targets, predicted, ENGLISH_LABELS)
+    individuals = {
+        name: {
+            "threshold": member_threshold,
+            "metrics": multilabel_diagnostics(
+                targets,
+                decode_probabilities(tables[name], member_threshold),
+                ENGLISH_LABELS,
+            )["metrics"],
+        }
+        for name, member_threshold in member_thresholds.items()
+    }
     report.update(
         {
             "schema_version": 1,
@@ -830,6 +911,7 @@ def _evaluate_ensemble_test(run, root, *, device, release):
             "threshold": threshold,
             "members": list(members),
             "ensemble_name": selected.get("name"),
+            "individuals": individuals,
             "rows": len(data.test),
             "data_fingerprint": fingerprint,
             "device": device,
@@ -842,5 +924,8 @@ def _evaluate_ensemble_test(run, root, *, device, release):
         run,
         report,
         output,
-        extra_predictions={test_paths[name]: tables[name] for name in members},
+        extra_predictions={
+            "test_probabilities.csv": probabilities,
+            **{test_paths[name]: tables[name] for name in members},
+        },
     )

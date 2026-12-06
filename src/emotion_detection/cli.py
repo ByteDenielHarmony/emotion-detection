@@ -445,7 +445,7 @@ def build_parser():
 
     ensemble = commands.add_parser(
         "ensemble",
-        help="Development-only probability ensembles for English Track A",
+        help="Build and evaluate probability ensembles for English Track A",
     )
     _common_options(ensemble)
     ensemble_commands = ensemble.add_subparsers(dest="ensemble_command", required=True)
@@ -454,25 +454,41 @@ def build_parser():
         help="Average member sigmoid probabilities and select a threshold on development data",
     )
     _common_options(ensemble_english)
-    ensemble_english.add_argument(
+    modernbert_input = ensemble_english.add_mutually_exclusive_group(required=True)
+    modernbert_input.add_argument(
         "--modernbert-run",
         type=Path,
-        required=True,
         help="ModernBERT English run directory containing checkpoint/",
     )
-    ensemble_english.add_argument(
+    modernbert_input.add_argument(
+        "--modernbert-checkpoint",
+        type=Path,
+        help="Exported ModernBERT checkpoint directory for a fixed three-model ensemble",
+    )
+    bilstm_input = ensemble_english.add_mutually_exclusive_group(required=True)
+    bilstm_input.add_argument(
         "--bilstm-run",
         type=Path,
-        required=True,
         help="BiLSTM English run directory containing checkpoint/",
+    )
+    bilstm_input.add_argument(
+        "--bilstm-checkpoint",
+        type=Path,
+        help="Exported BiLSTM checkpoint directory for a fixed three-model ensemble",
     )
     ensemble_english.add_argument(
         "--xlm-roberta-checkpoint",
         type=Path,
         help=(
-            "Optional Stage 1 Track A checkpoint directory (weights + metadata.json). "
-            "Omit to ensemble ModernBERT ± BiLSTM only."
+            "Exported English Track A XLM-RoBERTa checkpoint directory. "
+            "Required with --modernbert-checkpoint and --bilstm-checkpoint."
         ),
+    )
+    ensemble_english.add_argument(
+        "--split",
+        choices=("dev", "test"),
+        default="dev",
+        help="Score development data only (default), or also score test once after selection",
     )
     ensemble_english.add_argument(
         "--device", choices=("auto", "cpu", "cuda"), default="auto"
@@ -962,6 +978,9 @@ def _ensemble_english(args):
             modernbert_run=args.modernbert_run,
             bilstm_run=args.bilstm_run,
             xlm_roberta_checkpoint=args.xlm_roberta_checkpoint,
+            modernbert_checkpoint=args.modernbert_checkpoint,
+            bilstm_checkpoint=args.bilstm_checkpoint,
+            split=args.split,
             device=args.device,
             release=args.release or DEFAULT_RELEASE,
             run_id=args.run_id,
@@ -972,7 +991,10 @@ def _ensemble_english(args):
     print(f"Comparison: {run / 'comparison.json'}")
     print(f"Anger error overlap: {run / 'error_overlap_anger.json'}")
     print(f"Selected development report: {run / 'validation_report.json'}")
-    print("Held-out test evaluation was not run")
+    if args.split == "test":
+        print(f"Held-out test report: {run / 'test_report.json'}")
+    else:
+        print("Held-out test evaluation was not run")
     return 0
 
 

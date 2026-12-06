@@ -23,7 +23,8 @@
   `train english` (registered English A/B models; `--track all` is A then B),
   `evaluate english` (one-shot held-out scoring of a saved English run; never
   overwrites existing test artifacts), `ensemble english` (development-only
-  probability averaging and threshold selection), `evaluate ensemble` (one-shot
+  threshold selection and optional one-shot held-out evaluation; three explicit
+  checkpoints fix the equal-weight membership), `evaluate ensemble` (one-shot
   held-out scoring of a saved ensemble run), `data prepare --dataset goemotions`
   (English Track A training enrichment from reannotated GoEmotions; dev/test
   unchanged), `train english --enrichment goemotions`, `train joint` / `evaluate
