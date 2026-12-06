@@ -180,7 +180,10 @@ The sampler uses a single ID log at
 and all previous draws, even items discarded after annotation. Use the latest
 version of the log and have one coordinator run the draws. New CSVs contain
 `id,text`; add `translated_text` for Russian translations after selection.
-Keep `selection.json` with the coordinator.
+Commit the batch and updated ID log to distribute a draw. Keep the two human
+assessments, the AI assessment, and `selection.json` separate from the shared
+batch until both annotators submit. Then commit them alongside `resolved.csv`
+and `resolved.csv.inputs.json` once adjudication is complete.
 
 ### Prepare and check data
 
