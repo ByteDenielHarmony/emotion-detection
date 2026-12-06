@@ -1,8 +1,7 @@
 """English Track A BiLSTM experiment model.
 
-Traditional recurrent multilabel classifier for Stage 2 architecture comparison.
-Vocabulary and IDF-free embeddings are fit on training texts only. Evaluation and
-artifact layout follow the English runner contract used by ModernBERT.
+The vocabulary and embeddings are fit on training text only, using either the
+original regex tokenizer or a frozen ModernBERT subword tokenizer.
 """
 
 from __future__ import annotations
@@ -12,6 +11,7 @@ import math
 import platform
 import re
 from collections import Counter
+from collections.abc import Callable, Iterable
 from importlib.metadata import version
 from pathlib import Path
 
@@ -21,6 +21,7 @@ import torch
 from torch import nn
 from torch.nn.utils.rnn import pack_padded_sequence, pad_sequence
 from torch.utils.data import DataLoader, Dataset
+from transformers import AutoTokenizer
 
 from emotion_detection.datasets.sources import ENGLISH_LABELS
 from emotion_detection.evaluation.development import DevelopmentLog
@@ -32,6 +33,8 @@ from emotion_detection.reference_baselines.data import validate_partition_separa
 from emotion_detection.reference_baselines.tasks import BinaryEmotionTask
 from emotion_detection.reference_baselines.training import whole_epoch_count
 from emotion_detection.reference_baselines.transformer import (
+    DEFAULT_MODERNBERT_NAME,
+    MODEL_REVISIONS,
     load_tensor_checkpoint,
     resolve_device,
 )
@@ -41,6 +44,11 @@ PAD_TOKEN = "<pad>"
 UNK_TOKEN = "<unk>"
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _TOKEN_RE = re.compile(r"[a-z0-9]+(?:'[a-z]+)?|[^\W\d_]+", re.UNICODE)
+_TOKENIZATION_SCHEMES = {
+    "regex": "lowercase-regex-alnum",
+    "modernbert": "modernbert-bpe",
+}
+_MODERNBERT_TOKENIZER_REVISION = MODEL_REVISIONS[DEFAULT_MODERNBERT_NAME]
 
 
 def ensure_bilstm_registered():
@@ -61,7 +69,14 @@ def build_bilstm(options, dataset):
         label_names=dataset.label_names,
         device=options.device,
         seed=options.seed,
+        tokenizer=options.bilstm_tokenizer or "regex",
     )
+
+
+def validate_bilstm_tokenizer(name: str) -> None:
+    """Reject unsupported BiLSTM tokenization modes before data preparation."""
+    if name not in _TOKENIZATION_SCHEMES:
+        raise ValueError("BiLSTM tokenizer must be 'regex' or 'modernbert'")
 
 
 def tokenize(text: str) -> list[str]:
@@ -71,11 +86,17 @@ def tokenize(text: str) -> list[str]:
     return _TOKEN_RE.findall(text.lower())
 
 
-def build_vocabulary(texts, *, min_frequency=2, max_size=30000):
+def build_vocabulary(
+    texts: Iterable[str],
+    *,
+    min_frequency: int = 2,
+    max_size: int = 30000,
+    tokenize_text: Callable[[str], list[str]] = tokenize,
+) -> dict[str, int]:
     """Fit vocabulary on training texts only. Never include development or test."""
     counts = Counter()
     for text in texts:
-        counts.update(tokenize(text))
+        counts.update(tokenize_text(text))
     vocabulary = {PAD_TOKEN: 0, UNK_TOKEN: 1}
     for token, frequency in counts.most_common():
         if frequency < min_frequency:
@@ -88,8 +109,14 @@ def build_vocabulary(texts, *, min_frequency=2, max_size=30000):
     return vocabulary
 
 
-def encode_text(text, vocabulary, *, max_length):
-    tokens = tokenize(text)[:max_length]
+def encode_text(
+    text: str,
+    vocabulary: dict[str, int],
+    *,
+    max_length: int,
+    tokenize_text: Callable[[str], list[str]] = tokenize,
+) -> list[int]:
+    tokens = tokenize_text(text)[:max_length]
     unk = vocabulary[UNK_TOKEN]
     if not tokens:
         return [unk]
@@ -97,10 +124,13 @@ def encode_text(text, vocabulary, *, max_length):
 
 
 class _TextLabelDataset(Dataset):
-    def __init__(self, texts, labels, vocabulary, *, max_length):
+    def __init__(self, texts, labels, vocabulary, *, max_length, tokenize_text):
         self.encoded = [
             torch.tensor(
-                encode_text(text, vocabulary, max_length=max_length), dtype=torch.long
+                encode_text(
+                    text, vocabulary, max_length=max_length, tokenize_text=tokenize_text
+                ),
+                dtype=torch.long,
             )
             for text in texts
         ]
@@ -193,6 +223,7 @@ class BiLstmTrackA:
         device="auto",
         seed=42,
         max_length=256,
+        tokenizer="regex",
     ):
         if tuple(label_names) != ENGLISH_LABELS:
             raise ValueError(
@@ -200,10 +231,13 @@ class BiLstmTrackA:
             )
         if not isinstance(max_length, int) or max_length < 1:
             raise ValueError("max_length must be a positive integer")
+        validate_bilstm_tokenizer(tokenizer)
         self.label_names = tuple(label_names)
         self.device = device
         self.seed = seed
         self.max_length = max_length
+        self.tokenizer_name = tokenizer
+        self._subword_tokenizer = None
         self.task = BinaryEmotionTask()
         self.model = None
         self.vocabulary = None
@@ -213,6 +247,11 @@ class BiLstmTrackA:
         self.evaluation_loss = None
         self.inference_precision = "fp32"
         self._fitted = False
+
+    def _tokenize(self, text: str) -> list[str]:
+        if self._subword_tokenizer is None:
+            return tokenize(text)
+        return self._subword_tokenizer.tokenize(text, add_special_tokens=False)
 
     def fit(
         self,
@@ -253,6 +292,12 @@ class BiLstmTrackA:
         run_dir = Path(output_dir) / run_id
         if run_dir.exists():
             raise FileExistsError(f"Run directory already exists: {run_dir}")
+        if self.tokenizer_name == "modernbert":
+            self._subword_tokenizer = AutoTokenizer.from_pretrained(
+                DEFAULT_MODERNBERT_NAME,
+                revision=_MODERNBERT_TOKENIZER_REVISION,
+                use_fast=True,
+            )
         run_dir.mkdir(parents=True, exist_ok=False)
         self.run_dir = run_dir
         training_dir = run_dir / "training"
@@ -262,6 +307,7 @@ class BiLstmTrackA:
             train_data["text"].tolist(),
             min_frequency=self.min_frequency,
             max_size=self.max_vocab_size,
+            tokenize_text=self._tokenize,
         )
         targets = self.task.targets(train_data, names)
         validation_targets = self.task.targets(validation_data, names)
@@ -274,6 +320,7 @@ class BiLstmTrackA:
                 targets,
                 self.vocabulary,
                 max_length=self.max_length,
+                tokenize_text=self._tokenize,
             ),
             batch_size=self.batch_size,
             shuffle=True,
@@ -285,6 +332,7 @@ class BiLstmTrackA:
                 validation_targets,
                 self.vocabulary,
                 max_length=self.max_length,
+                tokenize_text=self._tokenize,
             ),
             batch_size=self.batch_size,
             shuffle=False,
@@ -325,7 +373,7 @@ class BiLstmTrackA:
             "parameter_count": int(parameter_count),
             "vocabulary_size": len(self.vocabulary),
             "tokenization": {
-                "scheme": "lowercase-regex-alnum",
+                "scheme": _TOKENIZATION_SCHEMES[self.tokenizer_name],
                 "min_frequency": self.min_frequency,
                 "max_vocab_size": self.max_vocab_size,
                 "fitted_on": "train_only",
@@ -374,6 +422,15 @@ class BiLstmTrackA:
                 "max_grad_norm": self.max_grad_norm,
             },
         }
+        if self._subword_tokenizer is not None:
+            self.metadata["tokenization"].update(
+                model_name=DEFAULT_MODERNBERT_NAME,
+                revision=_MODERNBERT_TOKENIZER_REVISION,
+                add_special_tokens=False,
+            )
+            self.metadata["environment"].update(
+                transformers=version("transformers"), tokenizers=version("tokenizers")
+            )
         (run_dir / "metadata.json").write_text(
             json.dumps(self.metadata, indent=2, allow_nan=False) + "\n",
             encoding="utf-8",
@@ -512,6 +569,8 @@ class BiLstmTrackA:
             raise FileExistsError(f"Checkpoint directory is not empty: {path}")
         path.mkdir(parents=True, exist_ok=True)
         self._write_weights(path / "model.pt")
+        if self._subword_tokenizer is not None:
+            self._subword_tokenizer.save_pretrained(path / "tokenizer")
         (path / "vocabulary.json").write_text(
             json.dumps(self.vocabulary, indent=2, allow_nan=False) + "\n",
             encoding="utf-8",
@@ -544,13 +603,28 @@ class BiLstmTrackA:
             for value in weights
         ):
             raise ValueError("Checkpoint metadata is missing positive class weights")
+        scheme = metadata.get("tokenization", {}).get(
+            "scheme", _TOKENIZATION_SCHEMES["regex"]
+        )
+        tokenizer_names = {
+            saved_scheme: name for name, saved_scheme in _TOKENIZATION_SCHEMES.items()
+        }
+        if scheme not in tokenizer_names:
+            raise ValueError(
+                f"Unsupported BiLSTM checkpoint tokenization scheme: {scheme!r}"
+            )
         resolved = resolve_device(device)
         classifier = cls(
             label_names=labels,
             device=resolved,
             seed=metadata.get("seed", 42),
             max_length=metadata["max_length"],
+            tokenizer=tokenizer_names[scheme],
         )
+        if classifier.tokenizer_name == "modernbert":
+            classifier._subword_tokenizer = AutoTokenizer.from_pretrained(
+                path / "tokenizer", local_files_only=True, use_fast=True
+            )
         classifier.metadata = metadata
         classifier.positive_class_weights = torch.tensor(weights, dtype=torch.float32)
         classifier.inference_precision = "fp32"
@@ -615,7 +689,12 @@ class BiLstmTrackA:
         device = next(self.model.parameters()).device
         encoded = [
             torch.tensor(
-                encode_text(text, self.vocabulary, max_length=self.max_length),
+                encode_text(
+                    text,
+                    self.vocabulary,
+                    max_length=self.max_length,
+                    tokenize_text=self._tokenize,
+                ),
                 dtype=torch.long,
             )
             for text in data["text"].tolist()

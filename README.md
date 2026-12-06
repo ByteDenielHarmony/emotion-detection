@@ -351,11 +351,22 @@ uv run --locked emotion train english --model modernbert --track a --epochs 10 -
 uv run --locked emotion train english --model bilstm --track a --epochs 10 --device cuda --skip-test
 uv run --locked emotion train english --model modernbert --track a --device cuda
 
+# BiLSTM with the pinned ModernBERT subword tokenizer
+uv run --locked emotion train english --model bilstm --track a \
+  --bilstm-tokenizer modernbert --device cpu --skip-test --run-id bilstm-a-modernbert-tokenizer
+
 # Same model with GoEmotions-enriched training (dev/test unchanged)
 uv run --locked emotion train english --model modernbert --track a \
   --enrichment goemotions --epochs 10 --device cuda --skip-test \
   --run-id modernbert-a-goemotions-dev
 ```
+
+BiLSTM defaults to its lowercase regex tokenizer.
+`--bilstm-tokenizer modernbert` borrows the pinned ModernBERT-large tokenizer
+files. BiLSTM still learns its own embeddings from scratch and builds a compact
+vocabulary from subwords that appear at least twice in training, without adding
+boundary tokens. The exported checkpoint includes the tokenizer for offline
+evaluation.
 
 `data prepare --dataset goemotions` downloads the pinned GoEmotions train TSV,
 maps fine labels onto anger/fear/joy/sadness/surprise (Ekman-style; drops

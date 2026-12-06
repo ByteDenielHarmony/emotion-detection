@@ -54,6 +54,7 @@ class EnglishTrainingOptions:
     skip_test: bool = False
     enrichment: str | None = None
     enrichment_max_examples: int = 4000
+    bilstm_tokenizer: str | None = None
 
 
 def _monitor(track):
@@ -556,6 +557,12 @@ def train_english(options: EnglishTrainingOptions) -> Path:
         raise ValueError("seed must be an integer")  # noqa: TRY004
     _validate_run_id(options.run_id)
     require_english_model(options.model)
+    if options.bilstm_tokenizer is not None:
+        if options.model != "bilstm":
+            raise ValueError("--bilstm-tokenizer requires --model bilstm")
+        from emotion_detection.models.bilstm import validate_bilstm_tokenizer
+
+        validate_bilstm_tokenizer(options.bilstm_tokenizer)
     if options.model == "bilstm":
         whole_epoch_count(options.epochs)
     tracks = ("a", "b") if options.track == "all" else (options.track,)

@@ -303,6 +303,11 @@ def build_parser():
         required=True,
         help="Registered English experiment model name",
     )
+    english.add_argument(
+        "--bilstm-tokenizer",
+        choices=("regex", "modernbert"),
+        help="BiLSTM input tokenizer (default: regex)",
+    )
     english.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     english.add_argument(
         "--epochs",
@@ -835,6 +840,7 @@ def _train_english(args):
         skip_test=args.skip_test,
         enrichment=args.enrichment,
         enrichment_max_examples=args.enrichment_max_examples,
+        bilstm_tokenizer=args.bilstm_tokenizer,
     )
     run = train_english(options)
     if args.track == "all":

@@ -4,7 +4,13 @@ import json
 
 import pandas as pd
 import pytest
+from tokenizers import Tokenizer
+from tokenizers.models import BPE
+from tokenizers.pre_tokenizers import Whitespace
+from tokenizers.processors import TemplateProcessing
+from transformers import AutoTokenizer, PreTrainedTokenizerFast
 
+from emotion_detection.cli import main
 from emotion_detection.datasets.reference_types import (
     ReferenceDataset,
     prepared_fingerprint,
@@ -18,6 +24,7 @@ from emotion_detection.experiments.english import (
 from emotion_detection.models.bilstm import (
     BiLstmTrackA,
     build_vocabulary,
+    encode_text,
     ensure_bilstm_registered,
     tokenize,
 )
@@ -25,6 +32,10 @@ from emotion_detection.models.english import (
     available_english_models,
     supported_english_tracks,
     unregister_english_model,
+)
+from emotion_detection.reference_baselines.transformer import (
+    DEFAULT_MODERNBERT_NAME,
+    MODEL_REVISIONS,
 )
 
 
@@ -118,6 +129,111 @@ def test_fit_selects_best_development_epoch_and_predicts(tmp_path):
     restored = BiLstmTrackA.load(run / "checkpoint", device="cpu")
     again = restored.predict(data.test)
     assert again["id"].tolist() == predicted["id"].tolist()
+
+
+def test_cli_bilstm_modernbert_tokenizer_uses_compact_vocab_and_loads_locally(
+    tmp_path, monkeypatch
+):
+    tokens = ("[UNK]", "[CLS]", "[SEP]", "h", "a", "ha", "A", "Z", "!")
+    backend = Tokenizer(
+        BPE(
+            {token: index for index, token in enumerate(tokens)},
+            [("h", "a")],
+            unk_token="[UNK]",
+        )
+    )
+    backend.pre_tokenizer = Whitespace()
+    backend.post_processor = TemplateProcessing(
+        single="[CLS] $A [SEP]", special_tokens=[("[CLS]", 1), ("[SEP]", 2)]
+    )
+    source = tmp_path / "source-tokenizer"
+    PreTrainedTokenizerFast(
+        tokenizer_object=backend,
+        unk_token="[UNK]",
+        cls_token="[CLS]",
+        sep_token="[SEP]",
+    ).save_pretrained(source)
+
+    data = english_frames()
+    data.train["text"] += " A!"
+    data.dev["text"] += " Z Z"
+    for split in ("train", "dev"):
+        data.metadata["prepared_fingerprints"][split] = prepared_fingerprint(
+            getattr(data, split)
+        )
+    monkeypatch.setattr(
+        "emotion_detection.datasets.load_prepared_reference_dataset",
+        lambda *args, **kwargs: data,
+    )
+    load_tokenizer = AutoTokenizer.from_pretrained
+    revision = MODEL_REVISIONS[DEFAULT_MODERNBERT_NAME]
+    tokenizer_calls = []
+
+    def load(path, **kwargs):
+        tokenizer_calls.append((path, kwargs))
+        if path == DEFAULT_MODERNBERT_NAME:
+            assert kwargs["revision"] == revision
+            return load_tokenizer(source, local_files_only=True)
+        assert kwargs["local_files_only"]
+        return load_tokenizer(path, **kwargs)
+
+    monkeypatch.setattr(AutoTokenizer, "from_pretrained", load)
+    arguments = [
+        "train",
+        "english",
+        "--model",
+        "bilstm",
+        "--track",
+        "a",
+        "--bilstm-tokenizer",
+        "modernbert",
+        "--epochs",
+        "1",
+        "--device",
+        "cpu",
+        "--skip-test",
+        "--run-id",
+        "bpe",
+    ]
+    assert main([*arguments, "--project-root", str(tmp_path)]) == 0
+    checkpoint = tmp_path / "output/runs/bpe/checkpoint"
+    assert (checkpoint / "tokenizer/tokenizer.json").is_file()
+    classifier = BiLstmTrackA.load(checkpoint, device="cpu")
+    assert [path for path, _ in tokenizer_calls] == [
+        DEFAULT_MODERNBERT_NAME,
+        checkpoint / "tokenizer",
+    ]
+    assert classifier.metadata["tokenization"]["revision"] == revision
+    vocabulary = classifier.vocabulary
+    assert {"ha", "A", "!"}.issubset(vocabulary)
+    assert {"Z", "[CLS]", "[SEP]"}.isdisjoint(vocabulary)
+    assert classifier.model.embedding.num_embeddings == len(vocabulary)
+    assert classifier.model.classifier.in_features == 512
+    assert encode_text(
+        "AZ!", vocabulary, max_length=256, tokenize_text=classifier._tokenize
+    ) == [vocabulary["A"], vocabulary["<unk>"], vocabulary["!"]]
+    assert classifier.predict_proba(data.dev)["id"].tolist() == data.dev["id"].tolist()
+
+
+def test_bilstm_tokenizer_option_requires_bilstm(monkeypatch, capsys):
+    def unexpected_load(*args, **kwargs):
+        raise AssertionError("Training data must not be loaded")
+
+    monkeypatch.setattr(
+        "emotion_detection.datasets.load_prepared_reference_dataset", unexpected_load
+    )
+    arguments = [
+        "train",
+        "english",
+        "--model",
+        "modernbert",
+        "--track",
+        "a",
+        "--bilstm-tokenizer",
+        "modernbert",
+    ]
+    assert main(arguments) == 2
+    assert "--bilstm-tokenizer requires --model bilstm" in capsys.readouterr().err
 
 
 def test_train_english_wires_bilstm(tmp_path, monkeypatch):
