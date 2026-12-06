@@ -96,8 +96,8 @@ func TestWorkspaceKeyboardAndResize(t *testing.T) {
 		t.Fatal("removed numeric or review shortcut changed the answer")
 	}
 	press(m, tea.KeyTab, tea.KeyEnter)
-	if len(m.practice.Answers) != 1 || m.controls != (annotationControls{}) || m.body.top != 0 {
-		t.Fatal("submitting from the reading pane did not advance and reset the next item")
+	if len(m.practice.Answers) != 1 || m.controls != (annotationControls{reading: true}) || m.body.top != 0 {
+		t.Fatal("submitting from the reading pane did not advance while keeping focus")
 	}
 }
 

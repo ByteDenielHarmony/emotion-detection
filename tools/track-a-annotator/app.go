@@ -313,7 +313,9 @@ func (m *app) show(next screen) {
 }
 
 func (m *app) showSample(item sample) {
-	m.controls = annotationControls{}
+	m.controls.answer = 0
+	m.controls.explicitNone = false
+	m.controls.needsReview = false
 	m.body.setContent(displayText(item.text))
 	m.alternate.setContent(item.translation)
 }

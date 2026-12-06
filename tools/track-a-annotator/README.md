@@ -73,7 +73,8 @@ narrower windows. The minimum terminal size is **36 columns × 14 rows**.
 - Use the **arrow keys** to move between controls and **Space** to toggle the
   focused checkbox. Select any combination of the five emotions, or explicitly
   choose **No target emotion**. **Enter** submits from either pane. Progress
-  advances only after the submission is saved.
+  advances only after the submission is saved. The next item retains keyboard
+  focus, with a blank answer.
 - **Tab** or **Shift+Tab** switches panes. In the reading pane, **↑/↓** scrolls
   and **Home/End** jumps to the beginning or end. **Page Up/Page Down** scrolls
   the text from either pane.

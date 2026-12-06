@@ -85,10 +85,11 @@ func TestPracticeAndLiveResume(t *testing.T) {
 	if strings.Contains(m.body.content, "Practice text 02") || !strings.Contains(m.body.content, "Practice text 01") {
 		t.Fatal("toggling back did not restore the missed-only list")
 	}
+	focused := m.controls.focused
 	press(m, tea.KeyEnter)
 	if m.screen != practiceScreen || len(m.practice.Pending) != 1 ||
 		m.practice.Pending[0] != pack.practiceIDs[0] || m.practice.Round != 2 ||
-		m.body.content != "Practice text 01" || m.controls != (annotationControls{}) {
+		m.body.content != "Practice text 01" || m.controls != (annotationControls{focused: focused}) {
 		t.Fatal("retry round did not show the missed item with a blank answer and no feedback")
 	}
 	m = launch(input)
