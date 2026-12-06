@@ -99,6 +99,37 @@ narrower windows. The minimum terminal size is **36 columns × 14 rows**.
 - **q** or **Ctrl+C** quits. Submitted answers survive restarts; unsubmitted
   selections do not. In the name field, **q** is ordinary text.
 
+## Resolve disagreements
+
+After both annotators have finished, supply their CSVs, an AI assessment CSV,
+and the original batch. This mode does not require practice or call an AI
+service.
+
+```bash
+go run . resolve --annotator-a /path/to/a.csv --annotator-b /path/to/b.csv \
+  --ai /path/to/ai.csv --output /path/to/resolved.csv /path/to/batch.csv
+```
+
+The batch provides `id,text` and optional Russian `translated_text`. Both human
+files must use `id,anger,fear,joy,sadness,surprise,needs_review`. The AI file
+uses the same columns plus `explanation` at the end. Each assessment file
+must contain one row per batch ID; the assessment row order does not matter.
+Five zeros mean **No target emotion**, independently of `needs_review`.
+
+The reviewer sees human disagreements and items flagged by either human.
+Unflagged human agreements carry through automatically, even if the AI differs.
+Use **↑/↓** and **Space** to select one of A, B, or AI, then **Enter** to save.
+`!` marks **Needs review**. Use **e** to read the full AI explanation, **t** to
+switch between the original and translation if available, and **c** to copy
+the current text.
+
+The output preserves batch order and adds a `source` column to the human
+schema (`consensus`, `annotator_a`, `annotator_b`, or `ai`). Each decision
+carries over both the labels and review flag from the chosen assessment.
+Pending decisions are omitted until saved. Run the same command with the
+same inputs and output path to resume. Keep `resolved.csv.inputs.json`
+alongside the output so the app can verify the inputs on resume.
+
 ## Local results
 
 The app defaults to the OS user configuration directory under `track-a-annotator/`

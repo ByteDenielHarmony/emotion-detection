@@ -128,17 +128,21 @@ func (m *app) render() {
 	switch m.screen {
 	case practiceScreen, liveScreen:
 		content = m.workspace(width, height)
+	case resolutionScreen:
+		content = m.resolutionWorkspace(width, height)
 	case reviewScreen:
 		content = m.document(&m.body, width, height)
 	case exampleScreen:
 		content = m.document(&m.examples, width, height)
 	case guidelinesScreen:
 		content = m.document(m.currentGuidelines(), width, height)
+	case resolutionExplanationScreen:
+		content = m.document(&m.aiExplanation, width, height)
 	case nameScreen:
 		content, cursor = m.nameView(width, height)
 	case practiceDoneScreen, readyScreen:
 		content = m.transition(width, height)
-	case doneScreen:
+	case doneScreen, resolutionDoneScreen:
 		bodyWidth := min(96, width-4)
 		m.body.wrapTo(bodyWidth - 2)
 		if len(m.body.lines) > height {
@@ -222,6 +226,14 @@ func (m *app) header() []string {
 		if m.translated {
 			name = "Рекомендации по разметке"
 		}
+	case resolutionScreen:
+		name = "Resolve"
+		submitted, total = len(m.resolution.choices), len(m.resolution.queue)
+		detail = fmt.Sprintf("Review %d/%d", submitted+1, total)
+	case resolutionExplanationScreen:
+		name = "AI explanation"
+	case resolutionDoneScreen:
+		name = "Resolve"
 	case practiceDoneScreen:
 		name = "Practice"
 	case readyScreen, liveScreen, doneScreen:
@@ -325,7 +337,17 @@ func (m *app) footer(scrollCompletion bool) []string {
 	case guidelinesScreen:
 		hints = []string{hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"),
 			hint("Home/End", "Jump"), hint("g/Esc", "Back to annotation")}
-	case doneScreen:
+	case resolutionScreen:
+		move := hint("Up/Dn", "Move") + "  " + hint("Space", "Select")
+		if m.controls.reading {
+			move = hint("Up/Dn", "Scroll") + " " + hint("Home/End", "Jump")
+		}
+		return []string{move + "  " + hint("Tab", "Pane"),
+			hint("PgUp/Dn", "Text") + "  " + hint("Enter", "Save") + "  " + quit}
+	case resolutionExplanationScreen:
+		hints = []string{hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"),
+			hint("Home/End", "Jump"), hint("e/Esc", "Back to review")}
+	case doneScreen, resolutionDoneScreen:
 		if scrollCompletion {
 			hints = []string{hint("Up/Down", "Scroll"), hint("PgUp/PgDn", "Page"), hint("Home/End", "Jump")}
 		}
@@ -338,7 +360,8 @@ func (m *app) footer(scrollCompletion bool) []string {
 
 func (m *app) noticeLines() []string {
 	text := &m.notice.text
-	if m.screen == exampleScreen || m.screen == guidelinesScreen || text.content == "" {
+	if m.screen == exampleScreen || m.screen == guidelinesScreen ||
+		m.screen == resolutionExplanationScreen || text.content == "" {
 		return nil
 	}
 	maxRows := min(4, max(2, m.height/8))
@@ -473,12 +496,20 @@ func (m *app) transition(width, height int) []string {
 }
 
 func (m *app) completionDocument() string {
+	if m.screen == resolutionDoneScreen {
+		total := len(m.resolution.items)
+		message := fmt.Sprintf("%d items saved, %d reviewed.", total, len(m.resolution.queue))
+		return savedOutputDocument("Resolution complete", total, total, message, m.resolution.path)
+	}
 	count := len(m.live.rows)
-	path := m.live.path
+	message := fmt.Sprintf("All %d summaries are saved.", count)
+	return savedOutputDocument("Annotation complete", count, len(m.live.order), message, m.live.path)
+}
+
+func savedOutputDocument(title string, count, total int, message, path string) string {
 	if strings.ContainsFunc(path, unicode.IsControl) {
 		path = strconv.QuoteToGraphic(path)
 	}
-	return fmt.Sprintf("%s\n\n%s\n\n%d / %d\nAll %d summaries are saved.\n\n%s\n%s", success.Render("[Saved]"),
-		bold.Render("Annotation complete"), count, len(m.live.order), count, muted.Render("OUTPUT FILE"),
-		path)
+	return fmt.Sprintf("%s\n\n%s\n\n%d / %d\n%s\n\n%s\n%s", success.Render("[Saved]"),
+		bold.Render(title), count, total, message, muted.Render("OUTPUT FILE"), path)
 }

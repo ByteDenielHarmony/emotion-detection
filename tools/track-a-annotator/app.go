@@ -23,6 +23,9 @@ const (
 	readyScreen
 	liveScreen
 	doneScreen
+	resolutionScreen
+	resolutionExplanationScreen
+	resolutionDoneScreen
 )
 
 type liveBatch struct {
@@ -31,16 +34,20 @@ type liveBatch struct {
 }
 
 type app struct {
-	stateDir     string
-	practicePath string
-	batch        *liveBatch
-	pack         trainingPack
-	profile      profile
-	practice     practiceState
-	live         *liveSession
-	liveStart    time.Time
-	liveEnd      time.Time
-	startingRows int
+	stateDir      string
+	practicePath  string
+	batch         *liveBatch
+	pack          trainingPack
+	profile       profile
+	practice      practiceState
+	live          *liveSession
+	liveStart     time.Time
+	liveEnd       time.Time
+	startingRows  int
+	resolution    *resolutionSession
+	decisionFocus decisionSource
+	decision      decisionSource
+	aiExplanation scrollArea
 
 	screen            screen
 	documentReturn    screen
@@ -68,18 +75,22 @@ type uiNotice struct {
 	warning bool
 }
 
-func newApp(stateDir string, pack trainingPack, batch *liveBatch) (*app, error) {
-	m := &app{
-		stateDir:       stateDir,
-		practicePath:   filepath.Join(stateDir, "practice-"+pack.digest+".json"),
-		batch:          batch,
-		pack:           pack,
+func newTerminalApp() *app {
+	return &app{
 		width:          80,
 		height:         24,
-		nameInput:      textinput.New(),
 		glyphs:         terminalGlyphs(),
 		writeClipboard: clipboard.WriteAll,
 	}
+}
+
+func newApp(stateDir string, pack trainingPack, batch *liveBatch) (*app, error) {
+	m := newTerminalApp()
+	m.stateDir = stateDir
+	m.practicePath = filepath.Join(stateDir, "practice-"+pack.digest+".json")
+	m.batch = batch
+	m.pack = pack
+	m.nameInput = textinput.New()
 	m.nameInput.CharLimit = 64
 	m.nameInput.Prompt = ""
 	m.nameInput.SetVirtualCursor(false)
@@ -127,7 +138,7 @@ func (m *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if key == "q" && m.screen != nameScreen {
 			return m, tea.Quit
 		}
-		if key == "c" && (m.screen == practiceScreen || m.screen == liveScreen) {
+		if key == "c" && (m.screen == practiceScreen || m.screen == liveScreen || m.screen == resolutionScreen) {
 			text := m.body.content
 			if err := m.writeClipboard(text); err != nil {
 				return m, tea.SetClipboard(text)
@@ -155,6 +166,9 @@ func (m *app) handleKey(key string) bool {
 		return true
 	case guidelinesScreen:
 		m.referenceKey(key, "g", m.currentGuidelines())
+		return true
+	case resolutionExplanationScreen:
+		m.referenceKey(key, "e", &m.aiExplanation)
 		return true
 	}
 	if m.notice.text.content != "" {
@@ -193,7 +207,9 @@ func (m *app) handleKey(key string) bool {
 		} else {
 			m.body.scroll(key)
 		}
-	case doneScreen:
+	case resolutionScreen:
+		m.resolutionKey(key)
+	case doneScreen, resolutionDoneScreen:
 		m.body.scroll(key)
 	}
 	return true
@@ -239,6 +255,8 @@ func (m *app) confirm() {
 		m.show(liveScreen)
 	case reviewScreen:
 		m.savePractice(m.retry)
+	case resolutionScreen:
+		m.submitResolution()
 	case practiceScreen, liveScreen:
 		if !m.controls.valid() {
 			m.setNotice("Select one or more emotions, or choose No target emotion.", true)
@@ -305,7 +323,16 @@ func (m *app) show(next screen) {
 		m.body.setContent(m.reviewDocument())
 	case liveScreen:
 		m.showSample(m.live.order[len(m.live.rows)])
-	case doneScreen:
+	case resolutionScreen:
+		item := m.resolution.current()
+		m.showSample(item.sample)
+		m.decision = noDecision
+		explanation := item.assessment(aiAssessment).explanation
+		if strings.TrimSpace(explanation) == "" {
+			explanation = "No explanation supplied."
+		}
+		m.aiExplanation.setContent(explanation)
+	case doneScreen, resolutionDoneScreen:
 		m.body.setContent(m.completionDocument())
 		m.body.wrapPath = true
 		m.body.centerBefore = 6

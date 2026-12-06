@@ -70,7 +70,9 @@ reference data retain 2,762 training examples after overlap removal; adding
   on their own and how long annotation takes.
 - Review common disagreements and refine the guidelines as needed. Resolve
   disagreements by discussion, with the third teammate adjudicating unresolved
-  cases. Preserve the independent labels separately from the resolved labels.
+  cases. The optional [resolution mode](../tools/track-a-annotator/README.md#resolve-disagreements)
+  records choices among the two human submissions and a supplied AI assessment.
+  Preserve the independent labels separately from the resolved labels.
 - Use agreement, usable positives per emotion, and workload to decide whether
   to scale and whether to adjust the sampling mix.
 

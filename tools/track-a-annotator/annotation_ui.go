@@ -117,10 +117,7 @@ func (m *app) annotationKey(key string) {
 	case "tab", "shift+tab":
 		m.controls.reading = !m.controls.reading
 	case "t":
-		if m.alternate.content != "" {
-			m.body, m.alternate = m.alternate, m.body
-			m.translated = !m.translated
-		}
+		m.toggleTranslation()
 	case "pgup", "pgdown":
 		m.body.scroll(key)
 	case "home", "end", "up", "down":
@@ -143,6 +140,24 @@ func (m *app) annotationKey(key string) {
 	}
 }
 
+func (m *app) toggleTranslation() {
+	if m.alternate.content != "" {
+		m.body, m.alternate = m.alternate, m.body
+		m.translated = !m.translated
+	}
+}
+
+func (m *app) sampleTitle(title string) string {
+	switch {
+	case m.translated:
+		return "Translation (t Original, c Copy)"
+	case m.alternate.content != "":
+		return "Original (t Translation, c Copy)"
+	default:
+		return title + " (c Copy)"
+	}
+}
+
 func (m *app) workspace(width, height int) []string {
 	const controlsTitle = "Annotation (g Guidelines)"
 	live := m.screen == liveScreen
@@ -150,14 +165,7 @@ func (m *app) workspace(width, height int) []string {
 	if live {
 		title = "Summary"
 	}
-	switch {
-	case m.translated:
-		title = "Translation (t Original, c Copy)"
-	case m.alternate.content != "":
-		title = "Original (t Translation, c Copy)"
-	default:
-		title += " (c Copy)"
-	}
+	title = m.sampleTitle(title)
 	if width >= 100 && height >= 8 {
 		m.controlColumns = 1
 		left := (width - 1) * 2 / 3
