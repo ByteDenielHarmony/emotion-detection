@@ -914,6 +914,7 @@ def _evaluate_ensemble(args):
     print(f"Run: {run.resolve()}")
     print(f"Final test metrics: {run.resolve() / 'test_metrics.json'}")
     print(f"Final test report: {run.resolve() / 'test_report.json'}")
+    print(f"Final test comparison: {run.resolve() / 'test_comparison.json'}")
     print(f"Final test predictions: {run.resolve() / 'test_predictions.csv'}")
     print(f"Held-out macro-F1: {report['metrics']['macro_f1']:.4f}")
     return 0
@@ -993,6 +994,7 @@ def _ensemble_english(args):
     print(f"Selected development report: {run / 'validation_report.json'}")
     if args.split == "test":
         print(f"Held-out test report: {run / 'test_report.json'}")
+        print(f"Held-out test comparison: {run / 'test_comparison.json'}")
     else:
         print("Held-out test evaluation was not run")
     return 0

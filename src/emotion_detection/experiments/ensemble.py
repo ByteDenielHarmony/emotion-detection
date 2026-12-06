@@ -27,6 +27,7 @@ from emotion_detection.reference_baselines.tasks import BinaryEmotionTask
 
 _RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 _THRESHOLD_GRID = tuple(round(value, 2) for value in np.arange(0.05, 1.0, 0.05))
+_TEST_COMPARISON = "test_comparison.json"
 
 
 @dataclass(frozen=True)
@@ -785,6 +786,49 @@ def evaluate_english_ensemble(
         return _evaluate_ensemble_test(run, root, device=device, release=release)
 
 
+def _test_ensemble_comparison(
+    variants: dict,
+    selected_report: dict,
+    tables: dict[str, pd.DataFrame],
+    targets: np.ndarray,
+) -> dict:
+    """Score only development variants covered by the available member probabilities."""
+    selected_name = selected_report["ensemble_name"]
+    selected_metrics = selected_report["metrics"]
+    ensembles = {
+        selected_name: {
+            "members": selected_report["members"],
+            "threshold": selected_report["threshold"],
+            "macro_f1": selected_metrics["macro_f1"],
+            "metrics": selected_metrics,
+        }
+    }
+    for name, variant in variants.items():
+        members = tuple(variant["members"])
+        if name == selected_name or not set(members).issubset(tables):
+            continue
+        threshold = float(variant["threshold"])
+        probabilities = average_probabilities(tables, members)
+        predicted = decode_probabilities(probabilities, threshold)
+        metrics = multilabel_diagnostics(targets, predicted, ENGLISH_LABELS)["metrics"]
+        ensembles[name] = {
+            "members": list(members),
+            "threshold": threshold,
+            "macro_f1": metrics["macro_f1"],
+            "metrics": metrics,
+        }
+    return {
+        "schema_version": 1,
+        "split": "test",
+        "selection_split": "dev",
+        "label_names": list(ENGLISH_LABELS),
+        "rows": selected_report["rows"],
+        "data_fingerprint": selected_report["data_fingerprint"],
+        "selected": selected_name,
+        "ensembles": ensembles,
+    }
+
+
 def _evaluate_ensemble_test(run, root, *, device, release):
     from emotion_detection.datasets import load_prepared_reference_dataset
     from emotion_detection.evaluation.reference import (
@@ -828,9 +872,13 @@ def _evaluate_ensemble_test(run, root, *, device, release):
     legacy_members = []
     member_thresholds = {}
     test_paths = {name: f"probabilities/{name}_test.csv" for name in members}
-    for path in ("test_probabilities.csv", *test_paths.values()):
+    for path in (_TEST_COMPARISON, "test_probabilities.csv", *test_paths.values()):
         if (run / path).exists():
-            raise FileExistsError(f"Final test probabilities already exist: {path}")
+            raise FileExistsError(f"Final test artifact already exists: {path}")
+    comparison_path = run / "comparison.json"
+    variants = (
+        _read_json(comparison_path)["ensembles"] if comparison_path.is_file() else {}
+    )
     for name in members:
         info = metadata.get("members", {}).get(name)
         if not info or info.get("kind") != name:
@@ -910,7 +958,7 @@ def _evaluate_ensemble_test(run, root, *, device, release):
             "track": "a",
             "threshold": threshold,
             "members": list(members),
-            "ensemble_name": selected.get("name"),
+            "ensemble_name": selected.get("name") or _variant_name(members),
             "individuals": individuals,
             "rows": len(data.test),
             "data_fingerprint": fingerprint,
@@ -920,10 +968,12 @@ def _evaluate_ensemble_test(run, root, *, device, release):
     output = data.test[["id"]].copy()
     for index, name in enumerate(ENGLISH_LABELS):
         output[name] = predicted[:, index]
+    comparison = _test_ensemble_comparison(variants, report, tables, targets)
     return write_heldout_artifacts(
         run,
         report,
         output,
+        extra_reports={_TEST_COMPARISON: comparison},
         extra_predictions={
             "test_probabilities.csv": probabilities,
             **{test_paths[name]: tables[name] for name in members},

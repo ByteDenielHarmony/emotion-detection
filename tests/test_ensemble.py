@@ -245,6 +245,8 @@ def test_ensemble_reuses_verified_caches_and_scores_selected_members(ensemble_in
     assert report["members"] == ["xlm-roberta", "modernbert"]
     assert report["metrics"]["macro_f1"] == 1
     assert calls == [("xlm-roberta", ["003", "004"]), ("modernbert", ["003", "004"])]
+    comparison = json.loads((cached / "test_comparison.json").read_text())
+    assert set(comparison["ensembles"]) == {"xlm-roberta+modernbert"}
     with pytest.raises(FileExistsError, match="already exist"):
         evaluate_english_ensemble(
             cached, project_root=options.project_root, device="cpu"
@@ -372,6 +374,7 @@ def test_cli_checkpoints_build_fixed_ensemble(ensemble_inputs, split):
     if split == "dev":
         assert calls == expected_dev
         assert not (run / "test_report.json").exists()
+        assert not (run / "test_comparison.json").exists()
         calls.clear()
         args = [
             "evaluate",
@@ -394,6 +397,20 @@ def test_cli_checkpoints_build_fixed_ensemble(ensemble_inputs, split):
     bilstm = report["individuals"]["bilstm"]
     assert bilstm["threshold"] == comparison["individuals"]["bilstm"]["threshold"]
     assert bilstm["metrics"]["macro_f1"] == pytest.approx(2 / 3)
+
+    test_comparison = json.loads((run / "test_comparison.json").read_text())
+    assert test_comparison["selection_split"] == "dev"
+    assert test_comparison["data_fingerprint"] == report["data_fingerprint"]
+    pair, trio = "xlm-roberta+modernbert", "xlm-roberta+modernbert+bilstm"
+    assert test_comparison["selected"] == trio
+    test_variants = test_comparison["ensembles"]
+    assert set(test_variants) == {pair, trio}
+    for name in (pair, trio):
+        dev_threshold = comparison["ensembles"][name]["threshold"]
+        assert test_variants[name]["threshold"] == dev_threshold
+    assert test_variants[pair]["macro_f1"] == 1
+    assert test_variants[trio]["metrics"] == report["metrics"]
+    assert test_variants[trio]["macro_f1"] < test_variants[pair]["macro_f1"]
 
     tables = [
         pd.read_csv(run / "probabilities" / f"{kind}_test.csv", dtype={"id": str})

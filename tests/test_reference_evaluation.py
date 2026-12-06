@@ -182,6 +182,7 @@ def test_heldout_reservation_prevents_concurrent_scoring(selected_model):
 def test_failed_heldout_write_is_retryable(tmp_path, monkeypatch):
     report = {"metrics": {"macro_f1": 1.0}}
     predictions = pd.DataFrame({"id": ["sample"], "anger": [1]})
+    extra_reports = {"test_comparison.json": {"split": "test"}}
 
     def fail_csv(*args, **kwargs):
         raise OSError("disk full")
@@ -192,8 +193,21 @@ def test_failed_heldout_write_is_retryable(tmp_path, monkeypatch):
             reserve_heldout_evaluation(tmp_path),
             pytest.raises(OSError, match="disk full"),
         ):
-            write_heldout_artifacts(tmp_path, report, predictions, print_report=False)
+            write_heldout_artifacts(
+                tmp_path,
+                report,
+                predictions,
+                extra_reports=extra_reports,
+                print_report=False,
+            )
     assert not list(tmp_path.glob("test_*"))
     with reserve_heldout_evaluation(tmp_path):
-        write_heldout_artifacts(tmp_path, report, predictions, print_report=False)
+        write_heldout_artifacts(
+            tmp_path,
+            report,
+            predictions,
+            extra_reports=extra_reports,
+            print_report=False,
+        )
     assert (tmp_path / "test_predictions.csv").is_file()
+    assert (tmp_path / "test_comparison.json").is_file()

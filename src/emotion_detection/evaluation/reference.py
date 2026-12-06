@@ -55,23 +55,30 @@ def reserve_heldout_evaluation(run: Path):
 
 
 def write_heldout_artifacts(
-    run_dir, report, predictions, *, extra_predictions=None, print_report=True
+    run_dir,
+    report,
+    predictions,
+    *,
+    extra_predictions=None,
+    extra_reports=None,
+    print_report=True,
 ):
-    """Publish the three test files exclusively, rolling back a failed write."""
+    """Publish test files exclusively, rolling back a failed write."""
     run = Path(run_dir)
     require_unscored_run(run)
-    metrics_json = json.dumps(report["metrics"], indent=2, allow_nan=False) + "\n"
-    report_json = json.dumps(report, indent=2, allow_nan=False) + "\n"
+    reports = {
+        TEST_ARTIFACTS[0]: report["metrics"],
+        TEST_ARTIFACTS[1]: report,
+        **(extra_reports or {}),
+    }
     created = []
     complete = False
     try:
-        for name, payload in zip(
-            TEST_ARTIFACTS[:2], (metrics_json, report_json), strict=True
-        ):
+        for name, payload in reports.items():
             path = run / name
             with path.open("x", encoding="utf-8") as stream:
                 created.append(path)
-                stream.write(payload)
+                stream.write(json.dumps(payload, indent=2, allow_nan=False) + "\n")
         tables = {TEST_ARTIFACTS[2]: predictions, **(extra_predictions or {})}
         for name, table in tables.items():
             path = run / name

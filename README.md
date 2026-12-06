@@ -431,6 +431,10 @@ In `output/runs/<run-id>/`, member probabilities go to
 `dev_probabilities.csv` or `test_probabilities.csv`. The run also saves
 predictions, metrics, and a development anger error-overlap report. Test reports
 include each selected member's metrics at its own development-selected threshold.
+`test_comparison.json` reports the test macro-F1 and per-emotion metrics for
+each development variant whose member probabilities are available. For a fixed
+three-checkpoint run, this includes XLM-RoBERTa + ModernBERT with and without
+BiLSTM, each scored at its own development-selected threshold.
 
 To reuse development probabilities, pass a previous run's `probabilities/`
 directory via `--probabilities-dir`. Keep each `{member}_dev.csv` with its
