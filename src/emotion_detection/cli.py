@@ -257,6 +257,11 @@ def build_parser():
         help="Explicitly acquire and prepare the selected dataset before training",
     )
     reference.add_argument(
+        "--enriched-data",
+        type=Path,
+        help="Append prepared Webis additions to training (English Track A only)",
+    )
+    reference.add_argument(
         "--non-interactive",
         action="store_true",
         help="Never prompt during --prepare-data",
@@ -457,6 +462,7 @@ def _train_reference(args):
         "run_id",
         "local_files_only",
         "prepare_data",
+        "enriched_data",
         "non_interactive",
         "skip_test",
         "protocol",
