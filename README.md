@@ -447,6 +447,105 @@ The existing `--modernbert-run` and `--bilstm-run` flags still allow development
 selection of members: XLM-RoBERTa is optional, and BiLSTM is kept only if it
 strictly improves development macro-F1.
 
+### Reproduce the English Track A results with and without Webis
+
+Start from the repository root after [setting up the locked environment](#set-up-the-environment).
+The reference runs used Python 3.12.15, CUDA 13.0, and a GeForce RTX 5060 Ti.
+The Transformers trained in BF16; BiLSTM trained in FP32 on the same GPU.
+
+Prepare the pinned SemEval English Track A splits and build the 500 Webis
+additions from the two resolved rounds tracked in Git. Skip the enrichment build
+if its output already exists for these splits. The Webis raw download is not
+needed. Development (115 rows) and test (2,767 rows) are the same in both
+conditions; only training changes (2,762 → 3,262 rows).
+
+```bash
+uv run --locked emotion doctor --device cuda
+uv run --locked emotion data prepare --dataset reference --track a --language eng \
+  --release semeval2025-posteval-44ddc04d --non-interactive
+uv run --locked python -m emotion_detection.datasets.webis_enrichment \
+  --round data/processed/webis-tldr-17/round-01 \
+  --round data/processed/webis-tldr-17/round-02 \
+  data/processed/track-a-webis-rounds-01-02
+```
+
+Run the following block in Bash to train all six models and score both ensemble
+conditions. Both Transformer models use `train reference`. The commands use
+new run IDs so they can coexist with the original artifacts. Change the `repro-a`
+prefix if you run the block again.
+
+```bash
+(
+  set -e
+  common=(
+    --track a --release semeval2025-posteval-44ddc04d --device cuda --seed 42
+    --epochs 10 --max-length 256 --threshold 0.5 --monitor macro_f1
+    --early-stopping-patience 3 --early-stopping-min-delta 0.001
+  )
+  transformer=(
+    --language eng --learning-rate 1e-5 --batch-size 2
+    --gradient-accumulation-steps 4 --gradient-checkpointing --mixed-precision bf16
+  )
+  for condition in semeval webis; do
+    enrichment=()
+    if [[ "$condition" == webis ]]; then
+      enrichment=(--enriched-data data/processed/track-a-webis-rounds-01-02)
+    fi
+    run="repro-a-$condition"
+
+    uv run --locked emotion train reference "${common[@]}" "${transformer[@]}" \
+      --model-name FacebookAI/xlm-roberta-large \
+      --revision c23d21b0620b635a76227c604d44e43a9f0ee389 \
+      "${enrichment[@]}" --run-id "$run-xlmr"
+    uv run --locked emotion train reference "${common[@]}" "${transformer[@]}" \
+      --model-name answerdotai/ModernBERT-large \
+      --revision 45bb4654a4d5aaff24dd11d4781fa46d39bf8c13 \
+      "${enrichment[@]}" --run-id "$run-modernbert"
+    uv run --locked emotion train english "${common[@]}" "${enrichment[@]}" \
+      --model bilstm --bilstm-tokenizer regex --learning-rate 1e-3 --batch-size 32 \
+      --run-id "$run-bilstm"
+
+    uv run --locked emotion ensemble english \
+      --xlm-roberta-checkpoint "output/runs/$run-xlmr/checkpoint" \
+      --modernbert-checkpoint "output/runs/$run-modernbert/checkpoint" \
+      --bilstm-checkpoint "output/runs/$run-bilstm/checkpoint" \
+      --release semeval2025-posteval-44ddc04d --device auto --split test \
+      --run-id "$run-ensemble"
+  done
+)
+```
+
+The Transformer recipe uses AdamW with zero weight decay, linear decay with no
+warmup, and gradient clipping at 1.0. ModernBERT uses the `[CLS]` head described
+above. BiLSTM uses Adam with zero weight decay and gradient clipping at 1.0, with
+200-dimensional embeddings, one bidirectional layer of hidden size 256, additive
+attention pooling, and dropout 0.3. Its training-only regex vocabulary has minimum
+frequency 2 and a 30,000-token cap. All three models compute positive-class weights
+from their own training split.
+
+Compare `metrics.macro_f1` in each model's `test_report.json` and the ensemble
+variants in `test_comparison.json` against these recorded held-out scores:
+
+| Model | SemEval only | SemEval + Webis |
+| --- | ---: | ---: |
+| XLM-RoBERTa-large | 0.6978 | 0.7153 |
+| ModernBERT-large | 0.7361 | 0.6975 |
+| BiLSTM | 0.4599 | 0.4912 |
+| XLM-RoBERTa + ModernBERT | 0.7463 | 0.7306 |
+| XLM-RoBERTa + ModernBERT + BiLSTM | 0.7267 | 0.7199 |
+
+Each ensemble averages its members' probabilities equally. The command chooses
+one threshold per variant on development macro-F1 over 0.05–0.95 in steps of
+0.05, then applies it on test. The recorded pair used 0.50 in both conditions;
+the three-model thresholds were 0.60 without Webis and 0.45 with Webis.
+
+The commands match the recorded training settings using the current CLI.
+The original SemEval-only XLM-RoBERTa was Track A of the A/B/C suite at `cb926d8`.
+Both ModernBERT runs used `4bbc729`; Webis XLM-RoBERTa was run at `c9515be` with
+uncommitted changes. The BiLSTM metadata does not record a training commit.
+The scores are reference values from those runs; identical GPU results are not
+guaranteed across revisions or hardware.
+
 ### Evaluate a saved English run
 
 After a `--skip-test` development run, score the exported checkpoint once:
