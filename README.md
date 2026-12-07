@@ -845,12 +845,12 @@ CSV audits in `output/analysis/reference_baselines/track_a/<language>/`.
 loading; `summary.csv` remains the flattened human-readable report. Raw inputs
 and the joint pipeline's existing behavior are unchanged.
 
-## Build the LaTeX report
+## Build the LaTeX reports
 
-The report starts from Overleaf's [one-column IEEE journal template](https://www.overleaf.com/latex/templates/one-column-ieee-journal-article/ykctxqgxptrs).
-The Stage 1 report starts at `reports/results/stage1/main.tex`. The fresh
-Stage 2 template starts at `reports/results/stage2/main.tex`. Each directory
-has its own `metadata.tex` for title-page details, `sections/` for the
+Both reports use Overleaf's [one-column IEEE journal template](https://www.overleaf.com/latex/templates/one-column-ieee-journal-article/ykctxqgxptrs).
+The sources are in [Stage 1](reports/results/stage1/main.tex) and
+[Stage 2](reports/results/stage2/main.tex). Each directory has its own
+`metadata.tex` for title-page details, `sections/` for the
 report body, and `references.bib` for citations. For Stage 2, enable the
 bibliography lines in `main.tex` when you add your first citation. Keep the
 template license notices and complete the AI-usage appendix.
@@ -889,7 +889,7 @@ Compile from the repository root:
 
 ```bash
 ./compile-report.sh            # Stage 1
-./compile-report.sh --stage 2  # Stage 2 template
+./compile-report.sh --stage 2  # Stage 2
 ```
 
 The script resolves paths relative to itself, so it can also be invoked from
