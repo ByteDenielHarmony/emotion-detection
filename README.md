@@ -851,9 +851,8 @@ Both reports use Overleaf's [one-column IEEE journal template](https://www.overl
 The sources are in [Stage 1](reports/results/stage1/main.tex) and
 [Stage 2](reports/results/stage2/main.tex). Each directory has its own
 `metadata.tex` for title-page details, `sections/` for the
-report body, and `references.bib` for citations. For Stage 2, enable the
-bibliography lines in `main.tex` when you add your first citation. Keep the
-template license notices and complete the AI-usage appendix.
+report body, and `references.bib` for citations. Keep the template license
+notices and complete the AI-usage appendix.
 
 Use [Tectonic **0.17.0**](https://github.com/tectonic-typesetting/tectonic/releases/tag/tectonic%400.17.0),
 installed locally under `.tools/tectonic/`. No systemwide TeX installation or
@@ -904,13 +903,13 @@ Tectonic's user cache. Extra script arguments are forwarded to Tectonic: use
 are cached, or `./compile-report.sh --bundle /absolute/path/to/bundle.ttb` to
 select a bundle.
 
-**Current limitations:** Tectonic substitutes Latin Modern for IEEEtran's
-Times fonts and emits fontconfig warnings on the tested Arch setup.
-The font setup still needs resolving for faithful template
-typography. The executable is version-pinned, but the default TeX bundle is not;
-a fully pinned toolchain also needs a compatible bundle and checksum, supplied
-via `--bundle PATH`. Do not assume byte-identical PDFs or equivalence to
-Overleaf's pdfLaTeX output.
+**Current limitations:** The Stage 2 report selects Latin Modern in Tectonic
+to render bold and italic text. IEEEtran's default Times setup can still
+produce warnings when the class loads, and Tectonic emits fontconfig warnings
+on the tested Arch setup. The executable is version-pinned, but the default
+TeX bundle is not; a fully pinned toolchain also needs a compatible bundle
+and checksum, supplied via `--bundle PATH`. Do not assume byte-identical
+PDFs or equivalence to Overleaf's pdfLaTeX output.
 
 Keep sources, bibliography files, and source figures in Git. `.tools/`,
 `reports/build/`, and LaTeX auxiliary outputs are ignored; do not commit downloaded
