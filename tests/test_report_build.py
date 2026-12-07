@@ -13,8 +13,10 @@ SCRIPT = Path(__file__).resolve().parents[1] / "compile-report.sh"
 
 def make_project(tmp_path: Path) -> Path:
     project = tmp_path / "project with spaces"
-    (project / "reports/results").mkdir(parents=True)
-    (project / "reports/results/main.tex").write_text("synthetic report")
+    for stage in ("stage1", "stage2"):
+        source = project / "reports/results" / stage
+        source.mkdir(parents=True)
+        (source / "main.tex").write_text("synthetic report")
     shutil.copyfile(SCRIPT, project / SCRIPT.name)
     return project
 
@@ -26,7 +28,17 @@ def install_compiler(project: Path, body: str) -> None:
     compiler.chmod(0o755)
 
 
-def test_report_build_from_another_directory(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("stage_args", "stage", "build_path"),
+    [
+        ([], "stage1", "reports/build"),
+        (["--stage", "1"], "stage1", "reports/build"),
+        (["--stage", "2"], "stage2", "reports/build/stage2"),
+    ],
+)
+def test_report_build_from_another_directory(
+    tmp_path: Path, stage_args: list[str], stage: str, build_path: str
+) -> None:
     project = make_project(tmp_path)
     install_compiler(
         project,
@@ -35,25 +47,42 @@ def test_report_build_from_another_directory(tmp_path: Path) -> None:
     )
 
     result = subprocess.run(
-        [SHELL, str(project / SCRIPT.name), "--only-cached"],
+        [SHELL, str(project / SCRIPT.name), *stage_args, "--only-cached"],
         cwd=tmp_path,
         capture_output=True,
         text=True,
         check=True,
     )
 
-    build = project / "reports/build"
+    build = project / build_path
+    source = project / "reports/results" / stage
     assert (build / "report.pdf").read_text() == "synthetic PDF"
     assert not (build / "main.pdf").exists()
     assert str(build / "report.pdf") in result.stdout
-    assert (project / "reports/results/invocation.txt").read_text().splitlines() == [
-        str(project / "reports/results"),
+    assert (source / "invocation.txt").read_text().splitlines() == [
+        str(source),
         "--keep-logs",
         "--outdir",
         str(build),
         "--only-cached",
         "main.tex",
     ]
+
+
+@pytest.mark.parametrize("stage_args", [["--stage"], ["--stage", "3"]])
+def test_invalid_stage_explains_usage(tmp_path: Path, stage_args: list[str]) -> None:
+    project = make_project(tmp_path)
+
+    result = subprocess.run(
+        [SHELL, str(project / SCRIPT.name), *stage_args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 2
+    assert "Usage:" in result.stderr
+    assert not (project / "reports/build").exists()
 
 
 def test_missing_compiler_explains_setup(tmp_path: Path) -> None:

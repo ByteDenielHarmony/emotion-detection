@@ -848,20 +848,21 @@ and the joint pipeline's existing behavior are unchanged.
 ## Build the LaTeX report
 
 The report starts from Overleaf's [one-column IEEE journal template](https://www.overleaf.com/latex/templates/one-column-ieee-journal-article/ykctxqgxptrs).
-The report draft entry point is `reports/results/main.tex`, with chapter sources
-under `reports/results/sections/` and citations in `reports/results/references.bib`.
-Fill in `reports/results/metadata.tex` for all author, affiliation, course,
-and submission details; no chapter edits are needed.
-The unchanged template is retained as `reports/results/bare_jrnl.tex`, with example
-bibliographies under `reports/results/bibtex/`. Keep template license notices
-when adapting the sources, and include an AI-usage appendix in the report.
+The Stage 1 report starts at `reports/results/stage1/main.tex`. The fresh
+Stage 2 template starts at `reports/results/stage2/main.tex`. Each directory
+has its own `metadata.tex` for title-page details, `sections/` for the
+report body, and `references.bib` for citations. For Stage 2, enable the
+bibliography lines in `main.tex` when you add your first citation. Keep the
+template license notices and complete the AI-usage appendix.
 
 Use [Tectonic **0.17.0**](https://github.com/tectonic-typesetting/tectonic/releases/tag/tectonic%400.17.0),
 installed locally under `.tools/tectonic/`. No systemwide TeX installation or
 Python environment is needed. Download the release matching your OS and CPU.
 The build script requires a POSIX shell (Linux/macOS, or WSL on Windows).
-For a native Windows build, run `tectonic.exe` directly from the source directory
-with `--keep-logs --outdir ../build main.tex`, then rename `main.pdf` to `report.pdf`.
+For a native Windows build, create `reports/build` (Stage 1) or
+`reports/build/stage2` (Stage 2), then run `tectonic.exe` from the chosen
+source directory with `--keep-logs --outdir ../../build main.tex` for Stage 1
+or `--keep-logs --outdir ../../build/stage2 main.tex` for Stage 2.
 
 For **Linux x86_64**, the following bash commands require `curl`, `tar`, and
 `sha256sum`. Run from the repository root:
@@ -887,25 +888,25 @@ tar -xzf .tools/tectonic/tectonic.tar.gz -C .tools/tectonic
 Compile from the repository root:
 
 ```bash
-./compile-report.sh
+./compile-report.sh            # Stage 1
+./compile-report.sh --stage 2  # Stage 2 template
 ```
 
 The script resolves paths relative to itself, so it can also be invoked from
 another working directory. It creates the build directory, compiles from the
-source directory so relative paths work, and renames the successful PDF to
-`reports/build/report.pdf`. A failed build leaves the previous report untouched.
-The compiler log remains `reports/build/main.log`.
-Tectonic handles compilation passes and BibTeX for the report's references;
-the unchanged template instead uses an inline bibliography.
+chosen source directory, and writes `report.pdf` and `main.log` to
+`reports/build/` for Stage 1 or `reports/build/stage2/` for Stage 2.
+A failed build leaves the previous PDF untouched.
+Tectonic handles compilation passes and BibTeX for the reports' references.
 The first build downloads TeX support files, including `IEEEtran.cls`, into
 Tectonic's user cache. Extra script arguments are forwarded to Tectonic: use
 `./compile-report.sh --only-cached` to forbid downloads once all required files
 are cached, or `./compile-report.sh --bundle /absolute/path/to/bundle.ttb` to
 select a bundle.
 
-**Current limitations:** the unchanged template compiles, but Tectonic substitutes
-Latin Modern for IEEEtran's Times fonts and emits fontconfig warnings on the
-tested Arch setup. The font setup still needs resolving for faithful template
+**Current limitations:** Tectonic substitutes Latin Modern for IEEEtran's
+Times fonts and emits fontconfig warnings on the tested Arch setup.
+The font setup still needs resolving for faithful template
 typography. The executable is version-pinned, but the default TeX bundle is not;
 a fully pinned toolchain also needs a compatible bundle and checksum, supplied
 via `--bundle PATH`. Do not assume byte-identical PDFs or equivalence to

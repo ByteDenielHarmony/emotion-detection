@@ -13,7 +13,7 @@ second reasonable reading would change the selected labels. If confident
 none apply, choose **No target emotion** without flagging it. This task uses
 human annotation and does not include intensity ratings.
 
-The [pinned English Track A release](../reports/results/sections/data.tex#L57)
+The [pinned English Track A release](../reports/results/stage1/sections/data.tex#L57)
 has 5,651 examples: 2,768 train, 116 development, and 2,767 test. The prepared
 reference data retain 2,762 training examples after overlap removal; adding
 1,000 summaries would increase the training set by about 36%.
