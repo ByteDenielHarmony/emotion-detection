@@ -1,0 +1,51 @@
+% Subreddit lists from configs/webis/round-01.toml and round-02.toml.
+\begin{table}[!htbp]
+  \centering
+  \caption{Subreddit pools for the two Webis sampling rounds.
+  Counts in parentheses give the number of eligible subreddits in each named
+  pool. The broad pool used all communities still eligible after targeted
+  sampling.}
+  \label{tab:webis-subreddits}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{@{}l *{2}{>{\raggedright\arraybackslash\hyphenpenalty=10000}p{0.42\linewidth}}@{}}
+    \toprule
+    Pool & Round~1 & Round~2 \\
+    \midrule
+    Anger &
+    (13) rant, vent, talesfromretail, talesfromtechsupport, talesfromyourserver,
+    talesfromthepizzaguy, talesfromcallcenters, talesfromthefrontdesk,
+    pettyrevenge, prorevenge, badroommates, mildlyinfuriating, justnomil &
+    (10) rant, vent, talesfromyourserver, talesfromthepizzaguy,
+    talesfromcallcenters, pettyrevenge, prorevenge, badroommates,
+    mildlyinfuriating, justnomil \\
+    \addlinespace
+    Fear & No dedicated pool & No dedicated pool \\
+    \addlinespace
+    Joy &
+    (12) happy, casualconversation, mademesmile, fitness, loseit, getmotivated,
+    running, progresspics, bodyweightfitness, getdisciplined, upliftingnews,
+    aww &
+    (11) happy, mademesmile, britishsuccess, randomactsofkindness,
+    randomkindness, randomactsofcards, \path{random_acts_of_amazon},
+    progresspics, aww, animalsbeingbros, upliftingnews \\
+    \addlinespace
+    Sadness &
+    (5) offmychest, depression, griefsupport, breakups, relationships &
+    (4) depression, griefsupport, breakups, relationships \\
+    \addlinespace
+    Surprise &
+    (5) tifu, \path{glitch_in_the_matrix}, todayilearned, mildlyinteresting,
+    unexpected &
+    (3) \path{glitch_in_the_matrix}, mildlyinteresting, unexpected \\
+    \addlinespace
+    Broad & All eligible communities & All eligible communities \\
+    \bottomrule
+  \end{tabular}
+
+  \smallskip
+  \parbox{\linewidth}{\raggedright
+    \textbf{Excluded from Round~2:} askreddit, fitness, loseit, offmychest,
+    running, talesfromretail, talesfromtechsupport, talesfromthefrontdesk,
+    tifu, todayilearned.}
+\end{table}

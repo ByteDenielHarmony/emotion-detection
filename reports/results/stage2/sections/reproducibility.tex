@@ -1,4 +1,56 @@
 \section{Reproducibility}
 \label{sec:reproducibility}
 
-[Record the code and data revisions, run identifiers, settings, and commands.]
+\subsection{SemEval and Webis Runs}
+
+The project repository (\url{https://github.com/ByteDenielHarmony/emotion-detection})
+provides a \path{README.md} section titled ``Reproduce the English Track A
+results with and without Webis.'' It gives the exact training parameters,
+pretrained checkpoint revisions, and commands to prepare the pinned SemEval
+splits, rebuild the Webis additions from the committed resolutions, train
+all six models, and evaluate both ensemble variants within each training
+condition. Rebuilding the Webis training set requires neither the full
+Webis archive nor new annotations.
+
+The recipe requires Git, Python~3.12, Bash for the command block, and either
+\texttt{uv} or a Python virtual environment with pip. Install the pinned
+dependencies with \texttt{uv sync --locked} or the hash-pinned
+\path{requirements.txt} as described in the README. A fresh setup needs
+network access for dependencies, SemEval source files, and pretrained
+weights, plus disk space for the datasets and checkpoints. To match the
+reported precision, use a BF16-capable NVIDIA GPU with a compatible CUDA
+driver. The recorded environment was Python~3.12.15, PyTorch~2.14.1,
+CUDA~13.0, and a GeForce RTX~5060~Ti. The command
+\texttt{emotion doctor --device cuda} checks GPU availability and BF16 support.
+
+Reruns save dataset fingerprints, settings, and metrics under
+\path{output/runs/}. Compare held-out macro-F1 in \path{test_report.json}
+for the standalone models and \path{test_comparison.json} for the ensemble
+variants with Tables~\ref{tab:standalone-results} and~\ref{tab:ensemble-results}.
+The original SemEval-only XLM-RoBERTa run used revision \texttt{cb926d8},
+and both ModernBERT runs used \texttt{4bbc729}. The Webis XLM-RoBERTa run
+recorded \texttt{c9515be} with uncommitted changes; the BiLSTM metadata
+did not record a source revision. The README commands use the current CLI
+with the recorded settings. This report does not include an independent
+clean-environment rerun.
+
+\subsection{CPU Runs}
+
+A team member ran the GoEmotions and joint A+B experiments on a separate
+CPU machine and supplied the comparison scores
+(Tables~\ref{tab:goemotions-cpu} and~\ref{tab:joint-cpu}) and fit times.
+The original CPU run directories, saved metrics, and dataset
+fingerprints are unavailable in this checkout, so the scores could not
+be independently checked against the run artifacts. The exact encoder
+revision for the joint runs could not be verified.
+
+The CLI supports both workflows. Prepare the enrichment
+with \texttt{emotion data prepare --dataset goemotions} and select it with
+\texttt{--enrichment goemotions} for English Track~A training. For paired
+A+B, prepare the splits with \texttt{emotion data prepare --dataset joint},
+then use \texttt{emotion train joint} with \texttt{--objective} set to
+\texttt{joint}, \texttt{presence}, or \texttt{intensity}.
+\texttt{emotion report joint} compares the fitted models on development
+and can include existing test reports for matching splits. The current
+ModernBERT defaults are Large, so these command paths document the
+workflows; they do not specify an exact rerun of the CPU experiments.

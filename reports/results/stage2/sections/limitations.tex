@@ -1,4 +1,22 @@
 \section{Limitations}
 \label{sec:limitations}
 
-[Describe limitations of the data, methods, and evaluation.]
+The development sets contain 115 examples and the reported runs use one
+seed. We do not estimate run-to-run uncertainty, so small differences,
+including the joint-versus-separate test gap, should be interpreted
+descriptively. Development scores guided checkpoint and ensemble
+threshold selection. The English Track~A test split was already inspected
+in Stage~1 and serves as a common benchmark for Stage~2.
+
+We initially aimed to annotate 1,000 usable Webis summaries. Independent
+labeling and disagreement resolution took more effort than expected, so
+the training additions comprise 500 resolved summaries. Annotating a
+larger set could improve model performance, especially if it adds more
+examples of underrepresented emotions. The mixed results with 500
+summaries leave that question open.
+
+The GoEmotions comparison is specific to the ModernBERT-base recipe.
+Reported CPU and GPU fit times reflect different hardware and settings.
+The paired A+B experiment uses a different evaluation set from the Stage~1 Track~B
+reference, so their Pearson scores do not measure performance on the same
+examples.

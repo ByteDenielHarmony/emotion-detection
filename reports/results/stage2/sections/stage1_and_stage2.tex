@@ -1,0 +1,53 @@
+\section{Stage~1 Foundations and Stage~2 Extensions}
+\label{sec:stage1-and-stage2}
+
+\subsection{Stage~1: Reference Models and Data Preparation}
+
+Stage~1 implemented a modified version of the RoBERTa-family baselines from
+SemEval-2025 Task~11~\cite{muhammad-etal-2025-semeval}. It trained a separate
+XLM-RoBERTa-large model~\cite{conneau-etal-2020-unsupervised} for each track:
+English multilabel emotion presence (Track~A), English intensity on a 0--3
+scale (Track~B), and emotion presence in English learned from other languages
+(Track~C). Stage~1 documented how its training and evaluation differed from
+the published setup and established the XLM-RoBERTa reference for comparison
+in Stage~2.
+
+The reference pipeline pinned the task data and model revisions, checked for
+overlapping IDs and texts across splits, and separated development-based
+checkpoint selection from final test evaluation. Track~C used only source
+languages for training and checkpoint selection and masked annotations
+unavailable in a source language. Stage~1 also prepared a separate aligned
+English A+B dataset. It paired texts across tracks while preserving the
+original presence and intensity annotations, including cases where they
+disagreed.
+
+\subsection{Stage~2: English Experiments}
+
+\textbf{Model architectures.}
+Stage~2 focuses on English. For Track~A, it compares the XLM-RoBERTa-large
+reference with a fine-tuned ModernBERT-large~\cite{warner-etal-2025-smarter}
+and a bidirectional LSTM (BiLSTM) trained from scratch with attention
+pooling. Track~C remains a separate cross-lingual reference experiment.
+
+\textbf{Training-data enrichment.}
+Stage~2 extends the Track~A training set with author-written Reddit summaries
+from Webis-TLDR-17~\cite{syed-etal-2017-webis}. Two people independently
+labeled each summary, and reviewers used a separate AI assessment when
+resolving disagreements. Each architecture is compared with and without
+the resolved Webis examples using the same SemEval development and test sets.
+Section~\ref{sec:data} describes how the training additions were prepared.
+A separate CPU experiment compared ModernBERT-base with and without
+GoEmotions enrichment using the same Track~A evaluation splits.
+
+\textbf{Probability ensembles.}
+For each training-data condition, Stage~2 compares an ensemble of the two
+Transformers with one that also includes the BiLSTM. Each ensemble takes an
+equal-weight average of its members' probabilities for each emotion and uses
+a single decision threshold selected by development macro-F1.
+
+\textbf{Joint presence and intensity prediction.}
+In a separate CPU experiment, a shared ModernBERT encoder feeds a multilabel
+presence head and an intensity head with four classes per emotion. The
+shared model and the separately trained presence-only and intensity-only
+models use the same paired A+B examples, preserving both sets of
+annotations.

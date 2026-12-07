@@ -1,4 +1,20 @@
 \section{Use of LLMs and AI Agents}
 \label{sec:ai-usage}
 
-[Disclose which tools were used, what they assisted with, and what was verified.]
+Cursor (Composer) assisted with software development, synthetic tests, and
+drafting material for the CPU experiments. ChatGPT-family models assisted
+with project planning.
+
+The team used GPT-6.2 Sol through the OpenCode harness. We consulted the
+model proactively during development for suggestions, implementation
+support, and verification. The project team made all substantive decisions.
+GPT-6.2 Sol also helped draft and revise this report and check the SemEval
+and Webis Track~A scores against saved run artifacts.
+
+For Webis annotation, GPT-6.2 Sol translated the English summaries into
+Russian for annotators and helped refine the annotation guidelines. It
+also assessed the original English summaries independently in the two
+production rounds. Human reviewers could select that assessment when
+resolving a disagreement or review flag. They did so for 30 of the 500
+summaries (Section~\ref{sec:data}). The trained classifiers and ensembles
+produced the predictions used for evaluation.

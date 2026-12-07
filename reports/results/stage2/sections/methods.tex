@@ -1,4 +1,146 @@
 \section{Methods}
 \label{sec:methods}
 
-[Describe the baselines, models, training setup, and evaluation protocol.]
+\subsection{Experimental Design}
+
+The main English Track~A comparison covers three architectures under two
+training conditions: the prepared SemEval training split alone and the same
+split with the 500 resolved Webis summaries appended (Section~\ref{sec:data}).
+The SemEval-only XLM-RoBERTa-large checkpoint comes from Stage~1. Each of the
+other checkpoints was trained independently, starting from the original
+pretrained weights for the Transformers or from scratch for the BiLSTM.
+The development and test sets were identical across all six runs, as
+verified by the saved dataset fingerprints.
+
+\subsection{Model Architectures}
+
+\textbf{XLM-RoBERTa-large.}
+We fine-tuned \path{FacebookAI/xlm-roberta-large} at revision
+\texttt{c23d21b0}~\cite{conneau-etal-2020-unsupervised}, using its standard
+first-token sequence-classification head.
+
+\textbf{ModernBERT-large.}
+We fine-tuned \path{answerdotai/ModernBERT-large} at revision
+\texttt{45bb4654}~\cite{warner-etal-2025-smarter}. The classifier reads the
+first token (\texttt{[CLS]}), then applies a biased dense projection,
+\(\tanh\), layer normalization, and dropout of 0.1 before the output
+layer. Both Transformers use their own pretrained tokenizers and
+fine-tune the encoder together with the classification head.
+
+\textbf{BiLSTM.}
+We trained a single bidirectional LSTM with 200-dimensional learned
+embeddings and 256 hidden units per direction. A learned linear layer
+scores each non-padding hidden state, and a softmax converts those scores
+to attention weights. The classifier takes the weighted sum of the states.
+We used dropout of 0.3 on the embeddings and pooled representation.
+The tokenizer lowercases text and splits it using a regular expression.
+We fit the vocabulary separately on each condition's training texts,
+with a minimum frequency of two and a cap of 30,000 entries. The fitted
+vocabularies had 2,510 and 3,121 entries without and with Webis, respectively.
+
+\subsection{Training and Checkpoint Selection}
+
+All three models produce one logit per emotion. We train with binary
+cross-entropy averaged over examples and emotions, weighting the positive
+term for each emotion by its ratio of negative to positive training
+examples. These weights are computed separately for each training
+condition. The models truncate inputs to 256 tokens and pad to the longest
+input in each batch. The standalone prediction rule applies a sigmoid to
+each logit and marks an emotion present at probability 0.50 or higher.
+
+All runs used seed 42 and one NVIDIA GeForce RTX 5060~Ti.
+Table~\ref{tab:track-a-training} summarizes the optimization settings.
+Every run had a budget of ten epochs. We evaluated development macro-F1
+after each epoch and stopped after three consecutive epochs without an
+improvement greater than 0.001. The minimum improvement controls the
+stopping rule; the exported checkpoint is the one with the highest
+observed development macro-F1. Standalone test scoring took place after
+checkpoint selection, using the same fixed threshold of 0.50.
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Training settings for the English Track~A runs. Transformer
+  settings apply to both XLM-RoBERTa-large and ModernBERT-large.}
+  \label{tab:track-a-training}
+  \small
+  \begin{tabular}{@{}lcc@{}}
+    \toprule
+    Setting & Transformers & BiLSTM \\
+    \midrule
+    Optimizer & AdamW & Adam \\
+    Learning rate & \(10^{-5}\) & \(10^{-3}\) \\
+    Learning-rate schedule & Linear decay, no warmup & Constant \\
+    Weight decay & 0 & 0 \\
+    Batch size per forward pass & 2 & 32 \\
+    Gradient accumulation steps & 4 & 1 \\
+    Gradient checkpointing & Enabled & Disabled \\
+    Gradient norm cap & 1.0 & 1.0 \\
+    Training and standalone test precision & BF16 mixed precision & FP32 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Probability Ensembles}
+
+Within each training condition, we reloaded the three exported checkpoints
+and computed sigmoid probabilities on the same examples. We verified that
+sample IDs and emotion columns were aligned, then averaged the probabilities
+with equal weights for each example and emotion. We evaluated two fixed
+combinations: XLM-RoBERTa plus ModernBERT, and the same pair plus BiLSTM.
+
+For each ensemble and each individual member, we used development macro-F1
+to select a single threshold shared across the five emotions. The search
+covered 0.05 to 0.95 in increments of 0.05, with ties going to the lower
+threshold. The chosen thresholds were held fixed on test. Ensemble
+comparisons use the individual scores produced by this same evaluator on
+the member probabilities. The standalone runs used the fixed 0.50 threshold
+and their own inference settings.
+
+\subsection{Evaluation}
+
+The primary metric is macro-F1, the unweighted mean of the five binary
+emotion F1 scores. We also report micro-F1, which pools the decisions
+across emotions, and precision, recall, and F1 for each emotion. Undefined
+precision, recall, and F1 are reported as zero. For anger, we additionally
+compare which development examples the models and ensembles misclassified,
+distinguishing false positives from false negatives.
+
+Checkpoint and threshold selection used development scores only. The test
+set is the same benchmark split whose reference results were inspected in
+Stage~1, so it provides a consistent comparison rather than a new blind
+evaluation. For the six SemEval and Webis runs, fit times come from the
+Transformer trainer and the BiLSTM runner's wall-clock measurement of the
+fit call.
+
+\subsection{GoEmotions Comparison on CPU}
+
+For the CPU enrichment experiment, we fine-tuned ModernBERT-base
+(revision \texttt{8949b909}) on SemEval alone and on SemEval with
+GoEmotions (Section~\ref{sec:goemotions-data}). Both runs used CPU FP32,
+seed~42, inputs truncated to 256 tokens, batches of two with four steps of
+gradient accumulation, and a learning rate of \(10^{-5}\). Both used the
+same binary cross-entropy objective with positive-class weights computed
+from their own training labels. Early stopping used development macro-F1
+with a patience of three epochs, and the selected checkpoints were scored
+on the unchanged SemEval test split.
+
+\subsection{Joint A+B Comparison on CPU}
+
+The joint A+B experiment compared three ModernBERT systems on the same
+paired splits (Section~\ref{sec:joint-data}): a shared encoder with both
+heads, a presence-only model, and an intensity-only model. The heads take
+the mean of the non-padding token states. The presence head predicts a
+binary label for each emotion using weighted binary cross-entropy, and
+the intensity head predicts one of four classes, 0--3, per emotion using
+cross-entropy. Joint training sums the two losses with equal weights.
+The single-task models use the same training recipe and optimize their
+respective loss only.
+
+Development checkpoint selection uses macro-F1 for the presence-only
+model and mean per-emotion Pearson correlation for the intensity-only
+model. For the shared model, selection uses the arithmetic mean of those
+two metrics, called the \emph{joint score}. The separate-model comparison
+combines presence predictions from the presence-only checkpoint and
+intensity predictions from the intensity-only checkpoint on the same
+examples. All three models ran in CPU FP32, with test scoring after
+development selection.

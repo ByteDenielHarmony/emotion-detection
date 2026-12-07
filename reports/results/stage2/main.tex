@@ -20,8 +20,18 @@
 % distributed and modified. Retain all contribution notices and credits.
 
 \documentclass[journal,onecolumn]{IEEEtran}
+% Use Latin Modern's bold and italic shapes in Tectonic.
+\ifdefined\XeTeXversion
+  \renewcommand{\rmdefault}{lmr}
+  \renewcommand{\sfdefault}{lmss}
+  \renewcommand{\ttdefault}{lmtt}
+\fi
 \usepackage{url}
 \usepackage{graphicx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
 \graphicspath{{../../figures/}}
 
 \input{metadata}
@@ -30,23 +40,38 @@
 \author{\reportAuthors\\
   \reportAffiliation\\
   \texttt{\reportEmails}%
-  \thanks{Course: \reportCourse. Instructor: \reportInstructor.
-  Assignment: \reportAssignment.
-  Team/group: \reportGroup. Submission date: \reportSubmissionDate.}}
+  \thanks{Assignment: \reportAssignment. Submission date: \reportSubmissionDate.}}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-[Summarize the problem, approach, main findings, and conclusion.]
+We study English multilabel emotion detection and intensity estimation
+using SemEval-2025 Task~11. For emotion presence (Track~A), we compare the
+XLM-RoBERTa-large reference, ModernBERT-large, and a BiLSTM with and
+without 500 Webis-TLDR-17 summaries annotated by two people, with AI input
+available during review. Checkpoints and ensemble thresholds are selected
+on development data. On the common Track~A test set, ModernBERT-large
+achieved the best standalone macro-F1 (0.7361), and an equal-weight ensemble
+of XLM-RoBERTa and ModernBERT achieved the highest overall score (0.7463).
+Both results used SemEval-only training. Webis enrichment raised test
+macro-F1 for standalone XLM-RoBERTa and BiLSTM and lowered it for ModernBERT
+and the two-model ensemble. In a separate CPU experiment, GoEmotions
+enrichment raised development macro-F1 and lowered test macro-F1 for
+ModernBERT-base. On paired English Track~A and B data, a shared encoder
+scored 0.6424 versus 0.6443 for separately trained models on the mean of
+presence macro-F1 and intensity Pearson correlation, showing no clear
+advantage for joint training in this comparison.
 \end{abstract}
 
 \begin{IEEEkeywords}
-[Add keywords.]
+Data enrichment, emotion detection, emotion intensity estimation,
+ensemble learning, multilabel classification, multitask learning,
+SemEval-2025.
 \end{IEEEkeywords}
 
 \input{sections/introduction}
-\input{sections/related_work}
+\input{sections/stage1_and_stage2}
 \input{sections/data}
 \input{sections/methods}
 \input{sections/results}
@@ -57,8 +82,7 @@
 \appendices
 \input{sections/ai_usage}
 
-% Uncomment both lines once the report has a citation in references.bib.
-% \bibliographystyle{IEEEtran}
-% \bibliography{references}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
 
 \end{document}

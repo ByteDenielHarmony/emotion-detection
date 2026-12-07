@@ -1,4 +1,143 @@
 \section{Data and Preparation}
 \label{sec:data}
 
-[Describe dataset sources, labels, splits, and preprocessing.]
+\subsection{SemEval Data and the Webis Annotation Task}
+
+The English Track~A experiments use the prepared splits from Stage~1, based on
+the pinned SemEval release \path{semeval2025-posteval-44ddc04d}. The baseline
+training set has 2,762 examples. The enriched version adds 500 labeled
+Webis summaries, bringing it to 3,262. Both conditions use the same
+115 development and 2,767 test examples.
+The Webis additions cover emotion presence only.
+
+Webis-TLDR-17 v1~\cite{syed-etal-2017-webis} is a corpus built for
+abstractive summarization. It contains 3,848,330 records from Reddit
+submissions and comments, pairing longer passages with their authors'
+TL;DR summaries and retaining metadata such as the subreddit. The source
+passages average 270 words, and the summaries average 28 words. We used
+the summaries as input for both annotation and training.
+
+We annotated the author-written summary of each Reddit post for anger, fear,
+joy, sadness, and surprise. Annotators looked for evidence of the speaker's
+perceived emotion in the wording, tone, or reported reaction. For example,
+``She was furious. I took notes.'' gives no evidence that the speaker felt
+anger. Every supported emotion could be selected; \emph{No target emotion}
+recorded five zeros. An independent \emph{Needs review} flag marked cases
+where a second reasonable reading would change the labels. Even when
+flagging a summary, annotators submitted their best-effort labels.
+
+\subsection{Pilot and Sampling}
+
+We first drew a 100-summary pilot using seed 42: 50 from a broad pool and
+10 from a subreddit pool for each emotion, with at most five summaries per
+subreddit. Two annotators independently labeled the pilot and disagreed
+on at least one emotion for 52 summaries. The pilot was used to try out
+the workflow and was excluded from the training additions.
+
+The two production rounds each drew 250 summaries. Eligible summaries had
+5--60 words; we removed placeholders, link-only texts, duplicates, and
+overlaps with any English SemEval Track~A split. Text checks used lowercasing
+and whitespace normalization and preserved the original text for training.
+Production draws also excluded summaries already drawn in the pilot or a
+previous round. We used seeds 202601 and 202602 and capped each subreddit at
+12 summaries per round across all pools.
+
+In each round we drew 200 summaries from emotion-oriented subreddit pools
+first, then 50 from all remaining eligible communities
+(Fig.~\ref{fig:webis-sampling} and Table~\ref{tab:webis-subreddits}).
+In the prepared SemEval training set, 12.1\% of examples were labeled anger
+and 58.3\% were labeled fear. To address this imbalance, both rounds reserved
+100 draws for the anger pool and used no dedicated fear pool. Annotators
+still considered all five emotions for every text.
+For Round~2 we excluded ten subreddits from all pools: each had at least
+five draws in Round~1, of which more than half had no target emotion after
+resolution. We also shifted 25 draws from the sadness and surprise pools
+to the joy pool.
+
+\input{figures/webis_sampling}
+\input{figures/webis_subreddits}
+
+\subsection{Independent Labeling and the Terminal App}
+
+We built an offline, keyboard-driven terminal app for practice, live
+annotation, and review (Fig.~\ref{fig:webis-annotator}). The training pack
+used only SemEval training items: 15 worked examples and 35 practice
+summaries. The app showed gold labels and explanations after each practice
+round and let annotators retry missed items. Live annotation unlocked after
+all 35 items had been answered correctly.
+
+In live mode, the app displayed one summary beside the label checkboxes,
+the review flag, and the annotation guidelines. Each annotator received
+the same batch in a separately shuffled order and worked without seeing
+the other's labels, the AI assessment, subreddit names, or sampling pools.
+Both rounds offered a Russian translation alongside the English original.
+The app let annotators switch between versions and saved each submitted
+answer to CSV, so they could resume a batch in the same order. The
+annotation files did not record which language each annotator read.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\linewidth]{stage2/track-a-annotator.png}
+  \caption{Live annotation in the terminal app. The summary and translation
+  controls appear on the left; the emotion checkboxes, review flag, and
+  guidelines appear on the right.}
+  \label{fig:webis-annotator}
+\end{figure}
+
+\subsection{Resolution and Training-Set Assembly}
+
+Before resolution, the two annotators disagreed on at least one emotion
+for 86 of 250 summaries in Round~1 (34.4\%) and 90 of 250 in Round~2
+(36.0\%). Unflagged human agreements carried forward automatically.
+When the humans disagreed or either flagged a summary, the app presented
+both human submissions and a separate GPT-6.2 Sol assessment. The AI
+assessment used only the original English summary and included a short
+explanation. The reviewer selected one complete assessment in the app,
+including its review flag. Of the 500 final records, 324 carried forward
+unflagged human consensus, 146 used one of the human submissions after
+review, and 30 used the AI assessment selected by a human reviewer.
+
+Figure~\ref{fig:webis-emotions} shows the resolved label distributions.
+Joy increased from 20 to 43 summaries and \emph{No target emotion} fell
+from 134 to 119 between rounds. The sampling quotas and eligible
+communities changed between rounds, so the distributions describe these
+batches rather than the Webis corpus as a whole.
+
+\input{figures/webis_emotions}
+
+For training, we joined each round's resolved labels to its original
+English summaries by ID. The build required labels for every sampled ID,
+checked for repeated IDs or normalized texts within the additions and
+against all SemEval splits, and recorded the input fingerprints. The
+repository retains the sampled IDs, the independent assessments, and the
+resolved labels by round. All 500 resolved records were appended to
+training, including 11 from Round~1 that retained the \emph{Needs review}
+flag after resolution without a further review pass.
+
+\subsection{GoEmotions Training Data}
+\label{sec:goemotions-data}
+
+The CPU enrichment experiment used GoEmotions, a corpus of English Reddit
+comments annotated for fine-grained emotions~\cite{demszky-etal-2020-goemotions}.
+The preparation pipeline read the pinned GoEmotions training TSV and grouped
+its existing emotion labels into the five English Track~A categories.
+It omitted neutral and disgust from the mapping and removed examples
+with no remaining target label.
+The pipeline excluded lowercased-text overlaps with all three prepared
+SemEval Track~A splits and sampled 4,000 qualifying comments using seed~42.
+Appending these comments brought the training set to 6,762 examples; the
+SemEval development and test sets stayed at 115 and 2,767 examples.
+
+\subsection{Paired English A+B Data}
+\label{sec:joint-data}
+
+The joint CPU experiment used the paired English BRIGHTER
+data~\cite{muhammad-etal-2025-brighter} prepared in Stage~1: 2,754 training,
+115 development, and 2,755 test examples.
+The preparation matched a Track~A text to its Track~B counterpart within
+each split using lowercased text. It retained the original presence and
+intensity labels independently and recorded whether presence agreed with
+positive intensity as a diagnostic. Both the shared model and the two
+single-task baselines used these paired splits. The pairing yields a
+different set of examples from the official Track~A and Track~B reference
+splits.

@@ -1,0 +1,41 @@
+% Counts from data/processed/webis-tldr-17/round-01 and round-02/resolved.csv.
+\begin{figure}[!htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      xbar,
+      area legend,
+      width=0.90\linewidth,
+      height=6cm,
+      bar width=7pt,
+      xmin=0, xmax=165,
+      xtick={0,25,50,75,100,125,150},
+      xticklabels={0\%,10\%,20\%,30\%,40\%,50\%,60\%},
+      xlabel={Share of summaries},
+      symbolic y coords={Anger,Fear,Joy,Sadness,Surprise,No target emotion},
+      ymin={[normalized]-0.6}, ymax={[normalized]5.6},
+      ytick=data,
+      y dir=reverse,
+      axis lines*=left,
+      tick align=outside,
+      xmajorgrids,
+      grid style={black!15},
+      font=\small,
+      legend style={at={(0.5,1.04)}, anchor=south, legend columns=2, draw=none},
+      nodes near coords,
+      every node near coord/.append style={font=\footnotesize},
+    ]
+      \addplot[fill=blue!65!black, draw=none, bar shift=4pt] coordinates {
+        (74,Anger) (8,Fear) (20,Joy) (19,Sadness) (10,Surprise) (134,No target emotion)
+      };
+      \addplot[fill=orange!65, draw=none, bar shift=-4pt] coordinates {
+        (64,Anger) (10,Fear) (43,Joy) (24,Sadness) (10,Surprise) (119,No target emotion)
+      };
+      \legend{Round 1,Round 2}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Resolved emotion labels in the two Webis production rounds.
+  Bar-end numbers are counts out of 250 summaries per round. Each summary can
+  have multiple emotion labels, so the percentages need not sum to 100\%.}
+  \label{fig:webis-emotions}
+\end{figure}

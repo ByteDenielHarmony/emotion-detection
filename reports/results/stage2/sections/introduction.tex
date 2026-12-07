@@ -1,4 +1,33 @@
 \section{Introduction}
 \label{sec:introduction}
 
-[Explain the problem, the Stage~2 research questions, and the contributions.]
+A single comment can express joy about an outcome and fear about what
+comes next. In customer feedback and social media, identifying these
+emotions separately can help distinguish reactions that a single
+sentiment label would group together. Intensity adds a second dimension:
+how strongly each emotion is expressed. The target is the emotion a
+reader can infer from the text~\cite{muhammad-etal-2025-brighter}.
+
+We study English in SemEval-2025 Task~11~\cite{muhammad-etal-2025-semeval}.
+Track~A predicts the presence of anger, fear, joy, sadness, and surprise,
+allowing any combination of labels. Track~B rates the intensity of each
+emotion on a scale from 0 to 3. Stage~1 established an XLM-RoBERTa-large
+reference for comparison. Stage~2 asks four questions:
+
+\begin{enumerate}
+  \item How do ModernBERT and a bidirectional LSTM compare with the
+  XLM-RoBERTa reference on English Track~A?
+  \item How does adding emotion-labeled training text affect Track~A
+  performance when the evaluation examples stay fixed?
+  \item Does averaging the two Transformers' probabilities improve on
+  their individual predictions, and does adding the BiLSTM help?
+  \item Does sharing an encoder improve presence and intensity prediction
+  over separate models trained and evaluated on the same paired examples?
+\end{enumerate}
+
+The report documents the sampling and annotation workflow used to produce
+500 resolved Webis-TLDR-17 training examples. It compares Track~A models
+and ensembles with and without those additions and reports a separate
+GoEmotions enrichment experiment. The joint A+B experiment addresses the
+fourth question on paired texts with independent presence and intensity
+annotations.

@@ -1,0 +1,40 @@
+% Quotas from configs/webis/round-01.toml and round-02.toml.
+\begin{figure}[!htbp]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      xbar,
+      area legend,
+      width=0.90\linewidth,
+      height=6cm,
+      bar width=7pt,
+      xmin=0, xmax=115,
+      xtick={0,25,50,75,100},
+      xlabel={Summaries drawn},
+      symbolic y coords={Anger,Fear,Joy,Sadness,Surprise,Broad pool},
+      ymin={[normalized]-0.6}, ymax={[normalized]5.6},
+      ytick=data,
+      y dir=reverse,
+      axis lines*=left,
+      tick align=outside,
+      xmajorgrids,
+      grid style={black!15},
+      font=\small,
+      legend style={at={(0.5,1.04)}, anchor=south, legend columns=2, draw=none},
+      nodes near coords,
+      every node near coord/.append style={font=\footnotesize},
+    ]
+      \addplot[fill=blue!65!black, draw=none, bar shift=4pt] coordinates {
+        (100,Anger) (0,Fear) (50,Joy) (25,Sadness) (25,Surprise) (50,Broad pool)
+      };
+      \addplot[fill=orange!65, draw=none, bar shift=-4pt] coordinates {
+        (100,Anger) (0,Fear) (75,Joy) (15,Sadness) (10,Surprise) (50,Broad pool)
+      };
+      \legend{Round 1,Round 2}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Webis sampling quotas for the two 250-summary production rounds.
+  The emotion names identify sampling pools; the final labels came from
+  annotation.}
+  \label{fig:webis-sampling}
+\end{figure}

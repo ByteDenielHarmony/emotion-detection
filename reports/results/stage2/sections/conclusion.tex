@@ -1,4 +1,25 @@
 \section{Conclusion}
 \label{sec:conclusion}
 
-[Answer the research questions and summarize what the results support.]
+On English SemEval Track~A, ModernBERT-large trained on SemEval alone
+achieved the highest standalone test macro-F1 (0.7361). An equal-weight
+pair of XLM-RoBERTa and ModernBERT, both trained on SemEval alone,
+reached 0.7463, the highest test macro-F1 in the comparison.
+Adding BiLSTM to the pair lowered test macro-F1 under both training
+conditions.
+
+Webis enrichment improved standalone test macro-F1 for XLM-RoBERTa
+and BiLSTM, while reducing it for ModernBERT and the two-Transformer
+ensemble. Webis-TLDR-17 appears to be a useful source of short,
+emotion-bearing text: with subreddit-guided sampling, 247 of the 500
+resolved summaries contained at least one target emotion
+(Fig.~\ref{fig:webis-emotions}). This proportion reflects the chosen
+communities and sampling quotas. A larger annotation effort could target
+underrepresented emotions; whether that improves performance remains open.
+
+In the separate CPU experiments, GoEmotions enrichment improved
+ModernBERT-base's development score, while its test macro-F1 fell.
+On the paired A+B data, the shared model achieved a test joint score
+of 0.6424, close to the separate models' 0.6443. This single-seed
+comparison showed no clear advantage for sharing an encoder between
+presence and intensity prediction.
