@@ -139,6 +139,8 @@
 - Never modify raw source files. Preserve provenance and document exclusions,
   missing annotations, conflicts, and cleaning decisions.
 - Never fabricate labels or silently force Track A to agree with Track B > 0.
+- For Webis Track A sampling, annotation, and resolution, follow the
+  [Webis annotation workflow](docs/webis-annotation-workflow.md).
 - Preserve the existing cleaning policy unless a change is justified and tested.
 - Prevent duplicate-text leakage across partitions. Fit learned preprocessing,
   including TF-IDF vocabulary and IDF weights, on training data only.
